@@ -23,6 +23,9 @@ import StockOutPage from "./pages/StockOutPage";
 import ScannerPage from "./pages/ScannerPage";
 import ReportsPage from "./pages/ReportsPage";
 import TransactionsPage from "./pages/TransactionsPage";
+import VoucherHistoryPage from "./pages/VoucherHistoryPage";
+import VoucherCreatePage from "./pages/VoucherCreatePage";
+import VoucherDetailPage from "./pages/VoucherDetailPage";
 
 function App() {
   return (
@@ -69,6 +72,9 @@ function App() {
             <Route path="products/:id/stock-out" element={<StockOutPage />} />
             <Route path="scanner" element={<ScannerPage />} />
             <Route path="transactions" element={<TransactionsPage />} />
+            <Route path="vouchers" element={<VoucherHistoryPage />} />
+            <Route path="vouchers/new" element={<VoucherCreatePage />} />
+            <Route path="vouchers/:id" element={<VoucherDetailPage />} />
             <Route path="reports" element={<ReportsPage />} />
           </Route>
 

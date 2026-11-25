@@ -68,6 +68,10 @@ const transactionSchema = new mongoose.Schema(
       index: true,
     },
 
+    voucher: { type: mongoose.Schema.Types.ObjectId, ref: 'Voucher', index: true },
+    voucherNumber: { type: String, index: true },
+    reversalOf: { type: mongoose.Schema.Types.ObjectId, ref: 'Transaction' },
+
     metadata: {
       oldData: Object,
       newData: Object,

@@ -11,6 +11,7 @@ import {
   Assessment as AssessmentIcon,
   Logout as LogoutIcon,
   Security as SecurityIcon,
+  ConfirmationNumber as VoucherIcon,
 } from '@mui/icons-material';
 
 const Layout = () => {
@@ -42,6 +43,7 @@ const Layout = () => {
     { label: 'Products', icon: <ShoppingCartIcon />, path: '/products' },
     // { label: 'Scanner', icon: <QrCodeIcon />, path: '/scanner' },
     { label: 'Transactions', icon: <ReceiptIcon />, path: '/transactions' },
+    { label: 'Voucher', icon: <VoucherIcon />, path: '/vouchers' },
     { label: 'Reports', icon: <AssessmentIcon />, path: '/reports' },
   ];
 
