@@ -103,7 +103,7 @@ export const finalizeVoucher = async (req, res) => {
       if (!Number.isFinite(percentage) || percentage < 0 || percentage > 100) return res.status(400).json({ message: `Enter a percentage from 0 to 100 for ${product.productCode}` });
       if (stoneLess && (!Number.isFinite(rate) || rate < 0)) return res.status(400).json({ message: `Invalid stone rate for ${product.productCode}` });
       const net = round(stoneLess ? gross - stone : gross, 3);
-      const fine = round(net * percentage / 100, 4);
+      const fine = round(net * percentage / 100, 3);
       savedItems.push({
         product: product._id, productCode: product.productCode, category: product.category,
         grossWeight: round(gross, 3), stoneWeight: stoneLess ? round(stone, 3) : null,
@@ -117,7 +117,7 @@ export const finalizeVoucher = async (req, res) => {
       totalGrossWeight: round(sum.totalGrossWeight + item.grossWeight, 3),
       totalStoneWeight: round(sum.totalStoneWeight + (item.stoneWeight || 0), 3),
       totalNetWeight: round(sum.totalNetWeight + item.netWeight, 3),
-      totalFineWeight: round(sum.totalFineWeight + item.fineWeight, 4),
+      totalFineWeight: round(sum.totalFineWeight + item.fineWeight, 3),
       totalStoneAmount: round(sum.totalStoneAmount + (item.stoneAmount || 0), 2),
     }), { totalProducts: 0, totalGrossWeight: 0, totalStoneWeight: 0, totalNetWeight: 0, totalFineWeight: 0, totalStoneAmount: 0 });
     let createdVoucher;
