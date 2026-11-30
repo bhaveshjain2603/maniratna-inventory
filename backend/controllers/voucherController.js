@@ -8,7 +8,7 @@ import VoucherNumberReservation from '../models/VoucherNumberReservation.js';
 
 const bulkCategories = new Set([
   'Earrings (Without Tag)', 'Gents Ring (Without Tag)',
-  'Ladies Ring (Without Tag)', 'Baby Rings (Without Tag)', 'Bracelets',
+  'Ladies Ring (Without Tag)', 'Baby Rings (Without Tag)',
 ]);
 const round = (value, places) => Number(Number(value).toFixed(places));
 const userId = (req) => mongoose.Types.ObjectId.isValid(req.user?.id) ? req.user.id : undefined;
