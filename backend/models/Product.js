@@ -25,6 +25,7 @@ const productSchema = new mongoose.Schema(
         'God Ring',
         'Bracelets',
         'Chain',
+        'Baby Bangle',
         'Other'
       ],
     },
