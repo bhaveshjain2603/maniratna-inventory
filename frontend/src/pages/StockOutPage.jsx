@@ -6,7 +6,6 @@ import api from '../utils/api';
 const BULK_CATEGORIES = [
   'Earrings (Without Tag)',
   'Baby Rings (Without Tag)',
-  'Bracelets',
   'Gents Ring (Without Tag)',
   'Ladies Ring (Without Tag)',
 ];

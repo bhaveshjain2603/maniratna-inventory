@@ -82,6 +82,7 @@ const ProductsPage = () => {
     "God Ring",
     "Bracelets",
     "Chain",
+    "Baby Bangle"
   ];
 
   const statuses = ["In Stock", "Sold", "Returned"];

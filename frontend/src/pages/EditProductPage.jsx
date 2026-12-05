@@ -31,6 +31,7 @@ const EditProductPage = () => {
     'God Ring',
     'Bracelets',
     'Chain',
+    'Baby Bangle'
   ];
 
   // Check if category uses simplified weight fields (only gross, no stone)

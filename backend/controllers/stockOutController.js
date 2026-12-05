@@ -24,7 +24,6 @@ export const stockOutProduct = async (req, res) => {
     const bulkCategories = [
       'Earrings (Without Tag)',
       'Baby Rings (Without Tag)',
-      'Bracelets',
       'Gents Ring (Without Tag)',
       'Ladies Ring (Without Tag)',
     ];
