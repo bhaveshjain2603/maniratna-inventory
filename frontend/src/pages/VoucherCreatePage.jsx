@@ -402,7 +402,7 @@ const VoucherCreatePage = () => {
                     <td className="p-3">
                       {item.percentage === ""
                         ? "—"
-                        : ((net * num(item.percentage)) / 100).toFixed(4)}
+                        : ((net * num(item.percentage)) / 100).toFixed(3)}
                     </td>
                     {stoneLess && (
                       <>
