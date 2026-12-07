@@ -556,7 +556,7 @@ const VoucherCreatePage = () => {
               </p>
               <p>
                 <b>Gross / Net / Fine:</b> {totals.gross.toFixed(3)} g /{" "}
-                {totals.net.toFixed(3)} g / {totals.fine.toFixed(4)} g
+                {totals.net.toFixed(3)} g / {totals.fine.toFixed(3)} g
               </p>
               {stoneLess && (
                 <p>
