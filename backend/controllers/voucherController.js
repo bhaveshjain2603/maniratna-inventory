@@ -5,6 +5,11 @@ import Transaction from "../models/Transaction.js";
 import Voucher from "../models/Voucher.js";
 import VoucherCounter from "../models/VoucherCounter.js";
 import VoucherNumberReservation from "../models/VoucherNumberReservation.js";
+import {
+  fineWeightFromUnits,
+  fineWeightUnits,
+  totalFineWeightFromItems,
+} from "../utils/fineWeight.js";
 
 const bulkCategories = new Set([
   "Earrings (Without Tag)",
@@ -28,10 +33,24 @@ const nextVoucherNumber = async (session) => {
 
 export const reserveVoucherNumber = async (req, res) => {
   try {
+    const currentUserId = userId(req);
+    if (mongoose.Types.ObjectId.isValid(req.body.reservationId)) {
+      const currentReservation = await VoucherNumberReservation.findOne({
+        _id: req.body.reservationId,
+        user: currentUserId,
+        expiresAt: { $gt: new Date() },
+      });
+      if (currentReservation) {
+        return res.json({
+          reservationId: currentReservation._id,
+          voucherNumber: currentReservation.voucherNumber,
+        });
+      }
+    }
     const voucherNumber = await nextVoucherNumber();
     const reservation = await VoucherNumberReservation.create({
       voucherNumber,
-      user: userId(req),
+      user: currentUserId,
       expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
     });
     res.status(201).json({ reservationId: reservation._id, voucherNumber });
@@ -175,6 +194,7 @@ export const finalizeVoucher = async (req, res) => {
       products.map((product) => [String(product._id), product]),
     );
     const savedItems = [];
+    let totalFineWeightUnits = 0;
     for (const input of items) {
       const product = byId.get(String(input.productId));
       if (!product || product.status !== "In Stock")
@@ -211,12 +231,18 @@ export const finalizeVoucher = async (req, res) => {
           .json({
             message: `Enter a percentage from 0 to 100 for ${product.productCode}`,
           });
+      if (Math.abs(percentage * 100 - Math.round(percentage * 100)) > 1e-7)
+        return res.status(400).json({
+          message: `Percentage can have at most 2 decimal places for ${product.productCode}`,
+        });
       if (stoneLess && (!Number.isFinite(rate) || rate < 0))
         return res
           .status(400)
           .json({ message: `Invalid stone rate for ${product.productCode}` });
       const net = round(stoneLess ? gross - stone : gross, 3);
-      const fine = round((net * percentage) / 100, 3);
+      const currentFineWeightUnits = fineWeightUnits(net, percentage);
+      totalFineWeightUnits += currentFineWeightUnits;
+      const fine = fineWeightFromUnits(currentFineWeightUnits);
       savedItems.push({
         product: product._id,
         productCode: product.productCode,
@@ -239,7 +265,7 @@ export const finalizeVoucher = async (req, res) => {
           3,
         ),
         totalNetWeight: round(sum.totalNetWeight + item.netWeight, 3),
-        totalFineWeight: round(sum.totalFineWeight + item.fineWeight, 3),
+        totalFineWeight: sum.totalFineWeight,
         totalStoneAmount: round(
           sum.totalStoneAmount + (item.stoneAmount || 0),
           2,
@@ -254,6 +280,7 @@ export const finalizeVoucher = async (req, res) => {
         totalStoneAmount: 0,
       },
     );
+    totals.totalFineWeight = fineWeightFromUnits(totalFineWeightUnits);
     let createdVoucher;
     await session.withTransaction(async () => {
       let voucherNumber;
@@ -383,7 +410,18 @@ export const getVouchers = async (req, res) => {
         .limit(limit),
       Voucher.countDocuments(filter),
     ]);
-    res.json({ vouchers, total, page, pages: Math.ceil(total / limit) });
+    const normalizedVouchers = vouchers.map((voucher) => {
+      const value = voucher.toObject();
+      value.totals ||= {};
+      value.totals.totalFineWeight = totalFineWeightFromItems(value.items);
+      return value;
+    });
+    res.json({
+      vouchers: normalizedVouchers,
+      total,
+      page,
+      pages: Math.ceil(total / limit),
+    });
   } catch (error) {
     res
       .status(500)
@@ -397,7 +435,10 @@ export const getVoucher = async (req, res) => {
       return res.status(400).json({ message: "Invalid voucher ID" });
     const voucher = await Voucher.findById(req.params.id);
     if (!voucher) return res.status(404).json({ message: "Voucher not found" });
-    res.json({ voucher });
+    const value = voucher.toObject();
+    value.totals ||= {};
+    value.totals.totalFineWeight = totalFineWeightFromItems(value.items);
+    res.json({ voucher: value });
   } catch (error) {
     res
       .status(500)

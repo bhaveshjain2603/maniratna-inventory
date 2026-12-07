@@ -3,9 +3,12 @@ import { Link, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { ArrowBack, DeleteOutline, PersonAddAlt1 } from "@mui/icons-material";
 import api from "../utils/api";
+import { fineWeightFromUnits, fineWeightUnits } from "../utils/fineWeight";
 
 const num = (value) => Number(value || 0);
 const round = (value, digits) => Number(Number(value).toFixed(digits));
+const NUMBER_RESERVATION_KEY = "maniratnaVoucherNumberReservation";
+let numberReservationRequest = null;
 const localDateInput = () => {
   const date = new Date();
   date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
@@ -39,10 +42,38 @@ const VoucherCreatePage = () => {
       .catch(() => toast.error("Unable to load customers"));
   }, []);
   useEffect(() => {
-    api
-      .post("/vouchers/number")
-      .then((r) => setNumberReservation(r.data))
-      .catch(() => toast.error("Unable to reserve a voucher number"));
+    let active = true;
+    let previousReservation = null;
+    try {
+      previousReservation = JSON.parse(
+        sessionStorage.getItem(NUMBER_RESERVATION_KEY) || "null",
+      );
+    } catch {
+      sessionStorage.removeItem(NUMBER_RESERVATION_KEY);
+    }
+    if (!numberReservationRequest) {
+      numberReservationRequest = api
+        .post("/vouchers/number", {
+          reservationId: previousReservation?.reservationId,
+        })
+        .then((r) => {
+          sessionStorage.setItem(NUMBER_RESERVATION_KEY, JSON.stringify(r.data));
+          return r.data;
+        })
+        .finally(() => {
+          numberReservationRequest = null;
+        });
+    }
+    numberReservationRequest
+      .then((reservation) => {
+        if (active) setNumberReservation(reservation);
+      })
+      .catch(() => {
+        if (active) toast.error("Unable to reserve a voucher number");
+      });
+    return () => {
+      active = false;
+    };
   }, []);
   const selectedCustomer = customers.find(
     (customer) => customer._id === customerId,
@@ -60,17 +91,19 @@ const VoucherCreatePage = () => {
             gross: round(sum.gross + item.grossWeight, 3),
             stone: round(sum.stone + (stoneLess ? item.stoneWeight : 0), 3),
             net: round(sum.net + net, 3),
-            fine: round(sum.fine + (net * num(item.percentage)) / 100, 3),
+            fineUnits:
+              sum.fineUnits + fineWeightUnits(round(net, 3), num(item.percentage)),
             amount: round(
               sum.amount + (stoneLess ? item.stoneWeight * rate : 0),
               2,
             ),
           };
         },
-        { count: 0, gross: 0, stone: 0, net: 0, fine: 0, amount: 0 },
+        { count: 0, gross: 0, stone: 0, net: 0, fineUnits: 0, amount: 0 },
       ),
     [items, stoneLess],
   );
+  const fineTotal = fineWeightFromUnits(totals.fineUnits);
 
   const requestModeChange = (next) => {
     if (next === stoneLess) return;
@@ -185,6 +218,7 @@ const VoucherCreatePage = () => {
         })),
       });
       toast.success("Voucher finalized and products marked sold");
+      sessionStorage.removeItem(NUMBER_RESERVATION_KEY);
       navigate(`/vouchers/${response.data.voucher._id}`);
     } catch (error) {
       toast.error(
@@ -402,7 +436,9 @@ const VoucherCreatePage = () => {
                     <td className="p-3">
                       {item.percentage === ""
                         ? "—"
-                        : ((net * num(item.percentage)) / 100).toFixed(3)}
+                        : fineWeightFromUnits(
+                            fineWeightUnits(round(net, 3), num(item.percentage)),
+                          ).toFixed(3)}
                     </td>
                     {stoneLess && (
                       <>
@@ -469,7 +505,7 @@ const VoucherCreatePage = () => {
             ? [["Stone weight", `${totals.stone.toFixed(3)} g`]]
             : []),
           ["Net weight", `${totals.net.toFixed(3)} g`],
-          ["Fine weight", `${totals.fine.toFixed(3)} g`],
+          ["Fine weight", `${fineTotal.toFixed(3)} g`],
           ...(stoneLess
             ? [["Stone amount", `₹${totals.amount.toFixed(2)}`]]
             : []),
@@ -481,8 +517,11 @@ const VoucherCreatePage = () => {
         ))}
       </section>
       <div className="flex flex-wrap justify-end gap-3">
-        <button
-          onClick={() => navigate("/vouchers")}
+      <button
+        onClick={() => {
+          sessionStorage.removeItem(NUMBER_RESERVATION_KEY);
+          navigate("/vouchers");
+        }}
           className="rounded-lg border px-5 py-2.5"
         >
           Abandon draft
@@ -556,7 +595,7 @@ const VoucherCreatePage = () => {
               </p>
               <p>
                 <b>Gross / Net / Fine:</b> {totals.gross.toFixed(3)} g /{" "}
-                {totals.net.toFixed(3)} g / {totals.fine.toFixed(3)} g
+                {totals.net.toFixed(3)} g / {fineTotal.toFixed(3)} g
               </p>
               {stoneLess && (
                 <p>
