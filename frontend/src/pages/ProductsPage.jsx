@@ -14,6 +14,9 @@ const ProductsPage = () => {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [status, setStatus] = useState("");
+  const [grossWeightBucket, setGrossWeightBucket] = useState("");
+  const [weightBuckets, setWeightBuckets] = useState([]);
+  const [bucketRefresh, setBucketRefresh] = useState(0);
   const [loading, setLoading] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [showActionModal, setShowActionModal] = useState(false);
@@ -28,13 +31,31 @@ const ProductsPage = () => {
 
   useEffect(() => {
     fetchProducts();
-  }, [search, category, status]);
+  }, [search, category, status, grossWeightBucket]);
+
+  useEffect(() => {
+    let active = true;
+    api.get("/products/weight-buckets", { params: { category } })
+      .then((response) => {
+        if (!active) return;
+        const buckets = response.data.buckets || [];
+        setWeightBuckets(buckets);
+        setGrossWeightBucket((current) =>
+          buckets.some((bucket) => String(bucket.grams) === current) ? current : ""
+        );
+      })
+      .catch((error) => {
+        console.error("Error fetching in-stock gross-weight ranges:", error);
+        if (active) setWeightBuckets([]);
+      });
+    return () => { active = false; };
+  }, [category, bucketRefresh]);
 
   const fetchProducts = async () => {
     try {
       setLoading(true);
       const response = await api.get("/products", {
-        params: { search, category, status },
+        params: { search, category, status, grossWeightBucket },
       });
       setProducts(response.data.products || []);
     } catch (error) {
@@ -64,6 +85,7 @@ const ProductsPage = () => {
       setShowDeleteModal(false);
       setSelectedProduct(null);
       fetchProducts();
+      setBucketRefresh((current) => current + 1);
     } catch (error) {
       console.error("Error deleting product:", error);
     }
@@ -211,7 +233,7 @@ const ProductsPage = () => {
       </div>
 
       {/* Filters */}
-      <div className="bg-white rounded-lg shadow p-3 md:p-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 md:gap-4">
+      <div className="bg-white rounded-lg shadow p-3 md:p-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2 md:gap-4">
         <input
           type="text"
           placeholder="Search code, barcode..."
@@ -233,13 +255,33 @@ const ProductsPage = () => {
         </select>
         <select
           value={status}
-          onChange={(e) => setStatus(e.target.value)}
+          onChange={(e) => {
+            setStatus(e.target.value);
+            if (e.target.value !== "In Stock") setGrossWeightBucket("");
+          }}
           className="px-3 md:px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-gold focus:border-transparent text-xs md:text-sm"
         >
           <option value="">All Status</option>
           {statuses.map((s) => (
             <option key={s} value={s}>
               {s}
+            </option>
+          ))}
+        </select>
+        <select
+          value={grossWeightBucket}
+          onChange={(e) => {
+            const bucket = e.target.value;
+            setGrossWeightBucket(bucket);
+            if (bucket) setStatus("In Stock");
+          }}
+          aria-label="Filter by in-stock gross weight"
+          className="px-3 md:px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-gold focus:border-transparent text-xs md:text-sm"
+        >
+          <option value="">All In-Stock Weights</option>
+          {weightBuckets.map(({ grams, count }) => (
+            <option key={grams} value={grams}>
+              {grams} gms ({count})
             </option>
           ))}
         </select>

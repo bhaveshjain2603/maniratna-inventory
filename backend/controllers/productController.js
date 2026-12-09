@@ -6,11 +6,19 @@ import { calculateNetWeight } from '../utils/helpers.js';
 
 export const getAllProducts = async (req, res) => {
   try {
-    const { category, status, search } = req.query;
+    const { category, status, search, grossWeightBucket } = req.query;
     let query = {};
 
     if (category) query.category = category;
     if (status) query.status = status;
+    if (grossWeightBucket !== undefined && grossWeightBucket !== '') {
+      const grams = Number(grossWeightBucket);
+      if (!Number.isInteger(grams) || grams < 0) {
+        return res.status(400).json({ message: 'Invalid gross-weight bucket' });
+      }
+      query.status = 'In Stock';
+      query['weight.gross'] = { $gte: grams, $lt: grams + 1 };
+    }
     if (search) {
       query.$or = [
         { productCode: { $regex: search, $options: 'i' } },
@@ -26,6 +34,25 @@ export const getAllProducts = async (req, res) => {
     res.json({ products, total: products.length });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
+  }
+};
+
+export const getInStockGrossWeightBuckets = async (req, res) => {
+  try {
+    const match = { status: 'In Stock', 'weight.gross': { $gte: 0 } };
+    if (req.query.category) match.category = req.query.category;
+    const buckets = await Product.aggregate([
+      { $match: match },
+      { $group: { _id: { $floor: '$weight.gross' }, count: { $sum: 1 } } },
+      { $sort: { _id: 1 } },
+    ]);
+    res.json({
+      buckets: buckets
+        .filter((bucket) => Number.isInteger(bucket._id))
+        .map((bucket) => ({ grams: bucket._id, count: bucket.count })),
+    });
+  } catch (error) {
+    res.status(500).json({ message: 'Unable to load in-stock weight ranges', error: error.message });
   }
 };
 

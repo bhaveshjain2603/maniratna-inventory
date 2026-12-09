@@ -4,6 +4,7 @@ import {
   getProductById,
   getProductByCode,
   getProductByBarcode,
+  getInStockGrossWeightBuckets,
   createProduct,
   updateProduct,
   deleteProduct,
@@ -14,6 +15,7 @@ const router = express.Router();
 
 router.get('/', authenticate, getAllProducts);
 router.get('/search', authenticate, getProductByBarcode);
+router.get('/weight-buckets', authenticate, getInStockGrossWeightBuckets);
 router.get('/:id', authenticate, getProductById);
 router.get('/code/:code', authenticate, getProductByCode);
 router.post('/', authenticate, createProduct);
