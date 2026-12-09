@@ -616,7 +616,7 @@ const VoucherCreatePage = () => {
                 disabled={busy}
                 className="rounded-lg bg-amber-700 px-4 py-2 text-white"
               >
-                Confirm finalization
+                {busy ? "Finalizing…" : "Confirm Finalization"}
               </button>
             </div>
           </div>
