@@ -161,7 +161,7 @@ const VoucherDetailPage = () => {
                 <td className="p-3">{Number(item.percentage).toFixed(2)}%</td>
                 <td className="p-3">{Number(item.fineWeight).toFixed(3)}</td>
                 {stoneLess && (
-                  <td className="p-3 text-right">
+                  <td className="p-3">
                     ₹{Number(item.stoneAmount || 0).toFixed(2)}
                   </td>
                 )}
