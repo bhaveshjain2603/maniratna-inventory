@@ -112,13 +112,13 @@ const VoucherHistoryPage = () => {
             <tbody className="divide-y">
               {loading ? (
                 <tr>
-                  <td colSpan="12" className="p-10 text-center">
+                  <td colSpan="11" className="p-10 text-center">
                     Loading vouchers…
                   </td>
                 </tr>
               ) : data.vouchers.length === 0 ? (
                 <tr>
-                  <td colSpan="12" className="p-10 text-center text-gray-500">
+                  <td colSpan="11" className="p-10 text-center text-gray-500">
                     No vouchers found
                   </td>
                 </tr>
