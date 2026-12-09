@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { ArrowBack, DeleteOutline, PersonAddAlt1 } from "@mui/icons-material";
 import api from "../utils/api";
@@ -17,6 +17,7 @@ const localDateInput = () => {
 
 const VoucherCreatePage = () => {
   const navigate = useNavigate();
+  const { id: draftId } = useParams();
   const productInput = useRef(null);
   const [customers, setCustomers] = useState([]);
   const [customerId, setCustomerId] = useState("");
@@ -34,6 +35,7 @@ const VoucherCreatePage = () => {
   const [items, setItems] = useState([]);
   const [busy, setBusy] = useState(false);
   const [showFinalize, setShowFinalize] = useState(false);
+  const [draftLoading, setDraftLoading] = useState(Boolean(draftId));
 
   useEffect(() => {
     api
@@ -42,6 +44,7 @@ const VoucherCreatePage = () => {
       .catch(() => toast.error("Unable to load customers"));
   }, []);
   useEffect(() => {
+    if (draftId) return undefined;
     let active = true;
     let previousReservation = null;
     try {
@@ -74,7 +77,43 @@ const VoucherCreatePage = () => {
     return () => {
       active = false;
     };
-  }, []);
+  }, [draftId]);
+  useEffect(() => {
+    if (!draftId) return undefined;
+    let active = true;
+    setDraftLoading(true);
+    api
+      .get(`/vouchers/${draftId}`)
+      .then(({ data }) => {
+        if (!active) return;
+        const voucher = data.voucher;
+        if (voucher.status !== "Draft") {
+          toast.error("Only draft vouchers can be edited");
+          navigate(`/vouchers/${draftId}`, { replace: true });
+          return;
+        }
+        setVoucherDate(new Date(voucher.voucherDate).toISOString().slice(0, 10));
+        setCustomerId(String(voucher.customer?._id || voucher.customer || ""));
+        setStoneLess(Boolean(voucher.stoneLess));
+        setNumberReservation({ voucherNumber: voucher.voucherNumber });
+        setItems((voucher.items || []).map((item) => ({
+          id: item.product?._id || item.product,
+          productId: String(item.product?._id || item.product),
+          productCode: item.productCode,
+          category: item.category,
+          grossWeight: Number(item.grossWeight),
+          stoneWeight: Number(item.stoneWeight || 0),
+          percentage: item.percentage == null ? "" : String(item.percentage),
+          stoneRate: item.stoneRate == null ? 1000 : String(item.stoneRate),
+        })));
+      })
+      .catch((error) => {
+        toast.error(error.response?.data?.message || "Unable to load draft");
+        navigate("/vouchers", { replace: true });
+      })
+      .finally(() => active && setDraftLoading(false));
+    return () => { active = false; };
+  }, [draftId, navigate]);
   const selectedCustomer = customers.find(
     (customer) => customer._id === customerId,
   );
@@ -173,6 +212,42 @@ const VoucherCreatePage = () => {
     }
   };
 
+  const draftPayload = () => ({
+    customerId: customerId || undefined,
+    voucherDate,
+    stoneLess,
+    reservationId: draftId ? undefined : numberReservation?.reservationId,
+    items: items.map((item) => ({
+      productId: item.productId,
+      percentage: item.percentage === "" ? null : num(item.percentage),
+      stoneRate: stoneLess ? num(item.stoneRate) : null,
+    })),
+  });
+
+  const saveDraft = async () => {
+    if (!draftId && !numberReservation?.reservationId) {
+      toast.error("Voucher number is still loading; please retry");
+      return;
+    }
+    setBusy(true);
+    try {
+      const response = draftId
+        ? await api.put(`/vouchers/${draftId}/draft`, draftPayload())
+        : await api.post("/vouchers/drafts", draftPayload());
+      const saved = response.data.voucher;
+      toast.success("Voucher saved as draft");
+      if (!draftId) {
+        sessionStorage.removeItem(NUMBER_RESERVATION_KEY);
+        setNumberReservation({ voucherNumber: saved.voucherNumber });
+        navigate(`/vouchers/${saved._id}/edit`, { replace: true });
+      }
+    } catch (error) {
+      toast.error(error.response?.data?.error || error.response?.data?.message || "Unable to save draft");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const finalize = async () => {
     if (!customerId) {
       toast.error("Select a customer");
@@ -206,17 +281,10 @@ const VoucherCreatePage = () => {
     }
     setBusy(true);
     try {
-      const response = await api.post("/vouchers", {
-        customerId,
-        voucherDate,
-        stoneLess,
-        reservationId: numberReservation?.reservationId,
-        items: items.map((item) => ({
-          productId: item.productId,
-          percentage: num(item.percentage),
-          stoneRate: stoneLess ? num(item.stoneRate) : undefined,
-        })),
-      });
+      if (draftId) await api.put(`/vouchers/${draftId}/draft`, draftPayload());
+      const response = draftId
+        ? await api.post(`/vouchers/${draftId}/finalize`)
+        : await api.post("/vouchers", draftPayload());
       toast.success("Voucher finalized and products marked sold");
       sessionStorage.removeItem(NUMBER_RESERVATION_KEY);
       navigate(`/vouchers/${response.data.voucher._id}`);
@@ -230,6 +298,8 @@ const VoucherCreatePage = () => {
     }
   };
 
+  if (draftLoading) return <p className="p-8 text-center">Loading voucher draft…</p>;
+
   return (
     <div className="max-w-6xl mx-auto space-y-5">
       <div className="flex items-center gap-3">
@@ -237,9 +307,11 @@ const VoucherCreatePage = () => {
           <ArrowBack />
         </Link>
         <div>
-          <p className="text-sm text-gray-500">Voucher / New</p>
+          <p className="text-sm text-gray-500">
+            Voucher / {draftId ? "Draft" : "New"}
+          </p>
           <h1 className="text-2xl font-bold text-matte-black">
-            Create sales voucher
+            {draftId ? "Edit voucher draft" : "Create sales voucher"}
           </h1>
         </div>
       </div>
@@ -517,22 +589,31 @@ const VoucherCreatePage = () => {
         ))}
       </section>
       <div className="flex flex-wrap justify-end gap-3">
-      <button
-        onClick={() => {
-          sessionStorage.removeItem(NUMBER_RESERVATION_KEY);
-          navigate("/vouchers");
-        }}
+        <button
+          onClick={() => {
+            if (!draftId) sessionStorage.removeItem(NUMBER_RESERVATION_KEY);
+            navigate("/vouchers");
+          }}
           className="rounded-lg border px-5 py-2.5"
         >
-          Abandon draft
+          {draftId ? "Back to vouchers" : "Discard unsaved"}
         </button>
         <button
-          onClick={() => setShowFinalize(true)}
-          disabled={busy || !items.length}
-          className="rounded-lg bg-amber-700 px-5 py-2.5 font-semibold text-white disabled:opacity-50"
+          onClick={saveDraft}
+          disabled={busy}
+          className="rounded-lg bg-matte-black px-5 py-2.5 font-semibold text-white disabled:opacity-50"
         >
-          {busy ? "Finalizing…" : "Finalize voucher"}
+          {busy ? "Saving…" : draftId ? "Save Draft Changes" : "SAVE AS DRAFT"}
         </button>
+        {draftId && (
+          <button
+            onClick={() => setShowFinalize(true)}
+            disabled={busy || !items.length}
+            className="rounded-lg bg-amber-700 px-5 py-2.5 font-semibold text-white disabled:opacity-50"
+          >
+            Finalize Voucher
+          </button>
+        )}
       </div>
 
       {pendingMode !== null && (
@@ -564,7 +645,7 @@ const VoucherCreatePage = () => {
           </div>
         </div>
       )}
-      {showFinalize && (
+      {draftId && showFinalize && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
           <div
             role="dialog"

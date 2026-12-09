@@ -74,6 +74,7 @@ function App() {
             <Route path="transactions" element={<TransactionsPage />} />
             <Route path="vouchers" element={<VoucherHistoryPage />} />
             <Route path="vouchers/new" element={<VoucherCreatePage />} />
+            <Route path="vouchers/:id/edit" element={<VoucherCreatePage />} />
             <Route path="vouchers/:id" element={<VoucherDetailPage />} />
             <Route path="reports" element={<ReportsPage />} />
           </Route>

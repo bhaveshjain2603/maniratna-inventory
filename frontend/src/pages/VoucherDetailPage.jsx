@@ -65,7 +65,14 @@ const VoucherDetailPage = () => {
           </div>
         </div>
         <div className="flex gap-2">
-          <button
+          {voucher.status === "Draft" ? (
+            <Link
+              to={`/vouchers/${voucher._id}/edit`}
+              className="rounded-lg bg-matte-black px-4 py-2 font-semibold text-white"
+            >
+              Edit draft
+            </Link>
+          ) : <button
             onClick={() =>
               exportVoucherPdf(voucher) ||
               toast.error("Allow pop-ups to print the voucher")
@@ -74,7 +81,7 @@ const VoucherDetailPage = () => {
           >
             <PictureAsPdf className="mr-1" />
             Export PDF
-          </button>
+          </button>}
           {voucher.status === "Finalized" && (
             <button
               onClick={() => setShowCancel(true)}

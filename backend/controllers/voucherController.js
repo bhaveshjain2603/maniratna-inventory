@@ -162,11 +162,145 @@ export const lookupVoucherProduct = async (req, res) => {
   }
 };
 
+const prepareDraft = async ({ items = [], stoneLess, session }) => {
+  if (!Array.isArray(items)) throw new Error("Voucher items must be a list");
+  const ids = items.map((item) => String(item.productId || ""));
+  if (ids.some((id) => !mongoose.Types.ObjectId.isValid(id)) || new Set(ids).size !== ids.length)
+    throw new Error("Invalid or duplicate voucher product");
+  const products = ids.length
+    ? await Product.find({ _id: { $in: ids } }).session(session)
+    : [];
+  if (products.length !== ids.length) throw new Error("One or more products no longer exist");
+  const byId = new Map(products.map((product) => [String(product._id), product]));
+  let fineUnits = 0;
+  const savedItems = items.map((input) => {
+    const product = byId.get(String(input.productId));
+    if (!product || product.status !== "In Stock")
+      throw new Error(`${product?.productCode || "Product"} is no longer available`);
+    if (bulkCategories.has(product.category))
+      throw new Error(`${product.productCode} is not eligible for voucher sale`);
+    const gross = Number(product.weight?.gross);
+    const stone = Number(product.weight?.stone || 0);
+    if (!Number.isFinite(gross) || gross <= 0 || !Number.isFinite(stone) || stone < 0 || (stoneLess && stone > gross))
+      throw new Error(`Invalid inventory weight for ${product.productCode}`);
+    const percentage = input.percentage === "" || input.percentage === null || input.percentage === undefined
+      ? null
+      : Number(input.percentage);
+    if (percentage !== null && (!Number.isFinite(percentage) || percentage < 0 || percentage > 100 || Math.abs(percentage * 100 - Math.round(percentage * 100)) > 1e-7))
+      throw new Error(`Enter a percentage from 0 to 100 with at most 2 decimal places for ${product.productCode}`);
+    const stoneRate = stoneLess ? Number(input.stoneRate ?? 1000) : null;
+    if (stoneLess && (!Number.isFinite(stoneRate) || stoneRate < 0))
+      throw new Error(`Invalid stone rate for ${product.productCode}`);
+    const netWeight = round(stoneLess ? gross - stone : gross, 3);
+    const itemFineUnits = percentage === null ? 0 : fineWeightUnits(netWeight, percentage);
+    fineUnits += itemFineUnits;
+    return {
+      product: product._id,
+      productCode: product.productCode,
+      category: product.category,
+      grossWeight: round(gross, 3),
+      stoneWeight: stoneLess ? round(stone, 3) : null,
+      netWeight,
+      percentage,
+      fineWeight: fineWeightFromUnits(itemFineUnits),
+      stoneRate,
+      stoneAmount: stoneLess ? round(stone * stoneRate, 2) : null,
+    };
+  });
+  const totals = savedItems.reduce((sum, item) => ({
+    totalProducts: sum.totalProducts + 1,
+    totalGrossWeight: round(sum.totalGrossWeight + item.grossWeight, 3),
+    totalStoneWeight: round(sum.totalStoneWeight + (item.stoneWeight || 0), 3),
+    totalNetWeight: round(sum.totalNetWeight + item.netWeight, 3),
+    totalFineWeight: sum.totalFineWeight,
+    totalStoneAmount: round(sum.totalStoneAmount + (item.stoneAmount || 0), 2),
+  }), { totalProducts: 0, totalGrossWeight: 0, totalStoneWeight: 0, totalNetWeight: 0, totalFineWeight: 0, totalStoneAmount: 0 });
+  totals.totalFineWeight = fineWeightFromUnits(fineUnits);
+  return { savedItems, totals };
+};
+
+const resolveDraftCustomer = async (customerId, session) => {
+  if (!customerId) return null;
+  if (!mongoose.Types.ObjectId.isValid(customerId)) throw new Error("Select a valid customer");
+  const customer = await Customer.findById(customerId).session(session);
+  if (!customer) throw new Error("Customer not found");
+  return customer;
+};
+
+export const createVoucherDraft = async (req, res) => {
+  const session = await mongoose.startSession();
+  try {
+    const { customerId, voucherDate, stoneLess, items, reservationId } = req.body;
+    if (typeof stoneLess !== "boolean") return res.status(400).json({ message: "Calculation mode is required" });
+    const customer = await resolveDraftCustomer(customerId, session);
+    const { savedItems, totals } = await prepareDraft({ items, stoneLess, session });
+    let reservation = null;
+    let voucherNumber;
+    if (reservationId && mongoose.Types.ObjectId.isValid(reservationId)) {
+      reservation = await VoucherNumberReservation.findOne({ _id: reservationId, user: userId(req), expiresAt: { $gt: new Date() } });
+      if (!reservation) throw new Error("Voucher number reservation expired; reload the draft and try again");
+      voucherNumber = reservation.voucherNumber;
+    } else voucherNumber = await nextVoucherNumber();
+    const [draft] = await Voucher.create([{
+      voucherNumber,
+      voucherDate: voucherDate ? new Date(voucherDate) : new Date(),
+      customer: customer?._id,
+      customerSnapshot: customer ? { name: customer.name, phone: customer.phone, address: customer.address } : {},
+      stoneLess, items: savedItems, totals, status: "Draft", createdBy: userId(req),
+    }]);
+    if (reservation) await VoucherNumberReservation.deleteOne({ _id: reservation._id });
+    res.status(201).json({ message: "Voucher saved as draft", voucher: draft });
+  } catch (error) {
+    res.status(400).json({ message: "Unable to save voucher draft", error: error.message });
+  } finally { await session.endSession(); }
+};
+
+export const updateVoucherDraft = async (req, res) => {
+  const session = await mongoose.startSession();
+  try {
+    const { customerId, voucherDate, stoneLess, items } = req.body;
+    if (typeof stoneLess !== "boolean") return res.status(400).json({ message: "Calculation mode is required" });
+    const draft = await Voucher.findOne({ _id: req.params.id, status: "Draft" }).session(session);
+    if (!draft) return res.status(404).json({ message: "Draft voucher not found" });
+    if (draft.createdBy && String(draft.createdBy) !== String(req.user.id))
+      return res.status(403).json({ message: "You cannot edit this voucher draft" });
+    const customer = await resolveDraftCustomer(customerId, session);
+    const { savedItems, totals } = await prepareDraft({ items, stoneLess, session });
+    draft.customer = customer?._id || null;
+    draft.customerSnapshot = customer ? { name: customer.name, phone: customer.phone, address: customer.address } : {};
+    draft.voucherDate = voucherDate ? new Date(voucherDate) : draft.voucherDate;
+    draft.stoneLess = stoneLess;
+    draft.items = savedItems;
+    draft.totals = totals;
+    await draft.save({ session });
+    res.json({ message: "Voucher draft updated", voucher: draft });
+  } catch (error) {
+    res.status(400).json({ message: "Unable to update voucher draft", error: error.message });
+  } finally { await session.endSession(); }
+};
+
 export const finalizeVoucher = async (req, res) => {
   const session = await mongoose.startSession();
   try {
-    const { customerId, voucherDate, stoneLess, items, reservationId } =
-      req.body;
+    const draftId = req.params.id;
+    const draft = draftId
+      ? await Voucher.findOne({ _id: draftId, status: "Draft" }).session(session)
+      : null;
+    if (draftId && !draft)
+      return res.status(404).json({ message: "Draft voucher not found" });
+    if (draft?.createdBy && String(draft.createdBy) !== String(req.user.id))
+      return res.status(403).json({ message: "You cannot finalize this voucher draft" });
+    const customerId = draft ? draft.customer : req.body.customerId;
+    const voucherDate = draft ? draft.voucherDate : req.body.voucherDate;
+    const stoneLess = draft ? draft.stoneLess : req.body.stoneLess;
+    const items = draft
+      ? draft.items.map((item) => ({
+          productId: item.product,
+          percentage: item.percentage,
+          stoneRate: item.stoneRate,
+        }))
+      : req.body.items;
+    const reservationId = draft ? null : req.body.reservationId;
     if (typeof stoneLess !== "boolean")
       return res.status(400).json({ message: "Calculation mode is required" });
     if (!Array.isArray(items) || !items.length)
@@ -284,7 +418,14 @@ export const finalizeVoucher = async (req, res) => {
     let createdVoucher;
     await session.withTransaction(async () => {
       let voucherNumber;
-      if (reservationId && mongoose.Types.ObjectId.isValid(reservationId)) {
+      if (draft) {
+        voucherNumber = draft.voucherNumber;
+        createdVoucher = await Voucher.findOne({
+          _id: draft._id,
+          status: "Draft",
+        }).session(session);
+        if (!createdVoucher) throw new Error("Draft voucher is no longer editable");
+      } else if (reservationId && mongoose.Types.ObjectId.isValid(reservationId)) {
         const reservation = await VoucherNumberReservation.findOne({
           _id: reservationId,
           user: userId(req),
@@ -302,9 +443,23 @@ export const finalizeVoucher = async (req, res) => {
       } else {
         voucherNumber = await nextVoucherNumber(session);
       }
-      [createdVoucher] = await Voucher.create(
-        [
-          {
+      if (draft) {
+        createdVoucher.voucherNumber = voucherNumber;
+        createdVoucher.voucherDate = voucherDate ? new Date(voucherDate) : new Date();
+        createdVoucher.customer = customer._id;
+        createdVoucher.customerSnapshot = {
+          name: customer.name,
+          phone: customer.phone,
+          address: customer.address,
+        };
+        createdVoucher.stoneLess = stoneLess;
+        createdVoucher.items = savedItems;
+        createdVoucher.totals = totals;
+        createdVoucher.status = "Finalized";
+        createdVoucher = await createdVoucher.save({ session });
+      } else {
+        [createdVoucher] = await Voucher.create(
+          [{
             voucherNumber,
             voucherDate: voucherDate ? new Date(voucherDate) : new Date(),
             customer: customer._id,
@@ -316,11 +471,12 @@ export const finalizeVoucher = async (req, res) => {
             stoneLess,
             items: savedItems,
             totals,
+            status: "Finalized",
             createdBy: userId(req),
-          },
-        ],
-        { session },
-      );
+          }],
+          { session },
+        );
+      }
       for (const item of savedItems) {
         const inventoryProduct = byId.get(String(item.product));
         const claimed = await Product.updateOne(

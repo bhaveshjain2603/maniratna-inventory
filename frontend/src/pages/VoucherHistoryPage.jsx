@@ -62,6 +62,7 @@ const VoucherHistoryPage = () => {
           className="rounded-lg border p-2.5"
         >
           <option value="">All statuses</option>
+          <option>Draft</option>
           <option>Finalized</option>
           <option>Cancelled</option>
         </select>
@@ -93,7 +94,6 @@ const VoucherHistoryPage = () => {
                   "Voucher",
                   "Date",
                   "Customer",
-                  "Contact",
                   "Products",
                   "Gross",
                   "Net",
@@ -134,9 +134,6 @@ const VoucherHistoryPage = () => {
                       )}
                     </td>
                     <td className="p-3">{voucher.customerSnapshot?.name}</td>
-                    <td className="p-3">
-                      {voucher.customerSnapshot?.phone || "—"}
-                    </td>
                     <td className="p-3">{voucher.totals?.totalProducts}</td>
                     <td className="p-3">
                       {weight(voucher.totals?.totalGrossWeight)}
@@ -155,7 +152,7 @@ const VoucherHistoryPage = () => {
                     </td>
                     <td className="p-3">
                       <span
-                        className={`rounded-full px-2 py-1 text-xs ${voucher.status === "Cancelled" ? "bg-red-100 text-red-800" : "bg-green-100 text-green-800"}`}
+                        className={`rounded-full px-2 py-1 text-xs ${voucher.status === "Cancelled" ? "bg-red-100 text-red-800" : voucher.status === "Draft" ? "bg-amber-100 text-amber-800" : "bg-green-100 text-green-800"}`}
                       >
                         {voucher.status}
                       </span>
@@ -163,13 +160,13 @@ const VoucherHistoryPage = () => {
                     <td className="p-3">
                       <div className="flex gap-1">
                         <Link
-                          title="View voucher"
-                          to={`/vouchers/${voucher._id}`}
+                          title={voucher.status === "Draft" ? "Edit draft" : "View voucher"}
+                          to={voucher.status === "Draft" ? `/vouchers/${voucher._id}/edit` : `/vouchers/${voucher._id}`}
                           className="rounded p-2 hover:bg-gray-100"
                         >
                           <Visibility fontSize="small" />
                         </Link>
-                        <button
+                        {voucher.status !== "Draft" && <button
                           title="Export PDF"
                           onClick={() =>
                             exportVoucherPdf(voucher) ||
@@ -178,7 +175,7 @@ const VoucherHistoryPage = () => {
                           className="rounded p-2 hover:bg-gray-100"
                         >
                           <PictureAsPdf fontSize="small" />
-                        </button>
+                        </button>}
                       </div>
                     </td>
                   </tr>
