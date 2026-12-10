@@ -86,7 +86,7 @@ const VoucherHistoryPage = () => {
         </label>
       </section>
       <section className="overflow-hidden rounded-xl bg-white shadow-sm">
-        <div className="overflow-x-auto">
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[950px]">
             <thead className="bg-matte-black text-left text-xs text-white">
               <tr>
@@ -184,11 +184,93 @@ const VoucherHistoryPage = () => {
             </tbody>
           </table>
         </div>
-        <div className="flex items-center justify-between border-t p-4 text-sm">
+
+        <div className="divide-y md:hidden">
+          {loading ? (
+            <p className="p-8 text-center text-sm text-gray-500">Loading vouchers…</p>
+          ) : data.vouchers.length === 0 ? (
+            <p className="p-8 text-center text-sm text-gray-500">No vouchers found</p>
+          ) : (
+            data.vouchers.map((voucher) => (
+              <article key={voucher._id} className="p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="break-words font-semibold text-amber-800">
+                      {voucher.voucherNumber}
+                    </p>
+                    <p className="mt-1 text-xs text-gray-500">
+                      {new Date(voucher.voucherDate).toLocaleDateString("en-IN")}
+                    </p>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${voucher.status === "Cancelled" ? "bg-red-100 text-red-800" : voucher.status === "Draft" ? "bg-amber-100 text-amber-800" : "bg-green-100 text-green-800"}`}
+                  >
+                    {voucher.status}
+                  </span>
+                </div>
+
+                <p className="mt-3 break-words text-sm font-medium text-gray-800">
+                  {voucher.customerSnapshot?.name || "Customer not specified"}
+                </p>
+
+                <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg bg-gray-50 p-3 text-sm">
+                  <div>
+                    <dt className="text-xs text-gray-500">Products</dt>
+                    <dd className="font-medium">{voucher.totals?.totalProducts ?? 0}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-gray-500">Gross weight</dt>
+                    <dd className="font-medium">{weight(voucher.totals?.totalGrossWeight)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-gray-500">Net weight</dt>
+                    <dd className="font-medium">{weight(voucher.totals?.totalNetWeight)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-gray-500">Fine weight</dt>
+                    <dd className="font-medium">{weight(voucher.totals?.totalFineWeight)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-gray-500">Stone less</dt>
+                    <dd className="font-medium">{voucher.stoneLess ? "On" : "Off"}</dd>
+                  </div>
+                  {voucher.stoneLess && (
+                    <div>
+                      <dt className="text-xs text-gray-500">Stone amount</dt>
+                      <dd className="font-medium">₹{Number(voucher.totals?.totalStoneAmount || 0).toFixed(2)}</dd>
+                    </div>
+                  )}
+                </dl>
+
+                <div className="mt-3 flex gap-2">
+                  <Link
+                    to={voucher.status === "Draft" ? `/vouchers/${voucher._id}/edit` : `/vouchers/${voucher._id}`}
+                    className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium hover:bg-gray-50"
+                  >
+                    <Visibility fontSize="small" />
+                    {voucher.status === "Draft" ? "Edit draft" : "View voucher"}
+                  </Link>
+                  {voucher.status !== "Draft" && (
+                    <button
+                      title="Export PDF"
+                      aria-label={`Export ${voucher.voucherNumber} as PDF`}
+                      onClick={() => exportVoucherPdf(voucher) || toast.error("Allow pop-ups to print the voucher")}
+                      className="flex items-center justify-center rounded-lg border border-gray-300 px-3 py-2 text-gray-700 hover:bg-gray-50"
+                    >
+                      <PictureAsPdf fontSize="small" />
+                    </button>
+                  )}
+                </div>
+              </article>
+            ))
+          )}
+        </div>
+
+        <div className="flex flex-col gap-3 border-t p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
           <span>
             {data.total} voucher{data.total === 1 ? "" : "s"}
           </span>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center justify-between gap-3 sm:justify-end">
             <button
               disabled={page <= 1}
               onClick={() => setPage((p) => p - 1)}
