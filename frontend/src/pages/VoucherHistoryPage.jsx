@@ -209,7 +209,7 @@ const VoucherHistoryPage = () => {
                   </span>
                 </div>
 
-                <p className="mt-3 break-words text-sm font-medium text-gray-800">
+                <p className="mt-3 break-words text-lg font-medium text-gray-800">
                   {voucher.customerSnapshot?.name || "Customer not specified"}
                 </p>
 
