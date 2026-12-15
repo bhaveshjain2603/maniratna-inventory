@@ -256,9 +256,10 @@ const VoucherHistoryPage = () => {
                       title="Export PDF"
                       aria-label={`Export ${voucher.voucherNumber} as PDF`}
                       onClick={() => exportVoucherPdf(voucher) || toast.error("Allow pop-ups to print the voucher")}
-                      className="flex items-center justify-center rounded-lg border border-gray-300 px-3 py-2 text-gray-700 hover:bg-gray-50"
+                      className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
                     >
                       <PictureAsPdf fontSize="small" />
+                      View PDF
                     </button>
                   )}
                 </div>
