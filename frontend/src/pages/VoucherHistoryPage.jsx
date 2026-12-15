@@ -132,7 +132,11 @@ const VoucherHistoryPage = () => {
                   </div>
                   <button
                     type="button"
-                    onClick={() => { setSelectedCustomer(customer); setPage(1); }}
+                    onClick={() => {
+                      setLoading(true);
+                      setSelectedCustomer(customer);
+                      setPage(1);
+                    }}
                     className="mt-4 w-full rounded-lg bg-matte-black px-4 py-2.5 text-sm font-semibold text-white hover:bg-gray-800"
                   >
                     View vouchers
@@ -149,7 +153,11 @@ const VoucherHistoryPage = () => {
         <>
           <button
             type="button"
-            onClick={() => { setSelectedCustomer(null); setPage(1); }}
+            onClick={() => {
+              setLoading(true);
+              setSelectedCustomer(null);
+              setPage(1);
+            }}
             className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium hover:bg-gray-50"
           >
             ← All customers

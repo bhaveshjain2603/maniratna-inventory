@@ -690,13 +690,25 @@ export const getVoucherCustomers = async (req, res) => {
       }
     }
 
-    const [result] = await Voucher.aggregate([
+    const [customerRecords, voucherGroups] = await Promise.all([
+      Customer.find().select("name phone").sort({ name: 1 }).lean(),
+      Voucher.aggregate([
       { $match: filter },
+      { $sort: { voucherDate: -1 } },
       {
         $group: {
           _id: {
             customer: "$customer",
-            name: { $ifNull: ["$customerSnapshot.name", "Customer not specified"] },
+            legacyName: {
+              $cond: [
+                { $eq: ["$customer", null] },
+                { $ifNull: ["$customerSnapshot.name", "Customer not specified"] },
+                null,
+              ],
+            },
+          },
+          customerName: {
+            $first: { $ifNull: ["$customerSnapshot.name", "Customer not specified"] },
           },
           phone: { $first: "$customerSnapshot.phone" },
           voucherCount: { $sum: 1 },
@@ -707,12 +719,18 @@ export const getVoucherCustomers = async (req, res) => {
         $project: {
           _id: 0,
           customerId: "$_id.customer",
-          customerName: "$_id.name",
+          customerName: {
+            $cond: [
+              { $ne: ["$_id.customer", null] },
+              "$customerName",
+              "$_id.legacyName",
+            ],
+          },
           customerKey: {
             $cond: [
               { $ne: ["$_id.customer", null] },
               { $toString: "$_id.customer" },
-              { $concat: ["legacy:", "$_id.name"] },
+              { $concat: ["legacy:", "$_id.legacyName"] },
             ],
           },
           phone: 1,
@@ -721,16 +739,47 @@ export const getVoucherCustomers = async (req, res) => {
         },
       },
       { $sort: { customerName: 1, customerKey: 1 } },
-      {
-        $facet: {
-          customers: [{ $skip: (page - 1) * limit }, { $limit: limit }],
-          metadata: [{ $count: "total" }],
-        },
-      },
+      ]),
     ]);
-    const total = result?.metadata?.[0]?.total || 0;
+
+    const customerMap = new Map(
+      customerRecords.map((customer) => [String(customer._id), {
+        customerId: customer._id,
+        customerKey: String(customer._id),
+        customerName: customer.name,
+        phone: customer.phone || "",
+        voucherCount: 0,
+        latestVoucherDate: null,
+      }]),
+    );
+    voucherGroups.forEach((group) => {
+      const existing = customerMap.get(group.customerKey);
+      if (existing) {
+        existing.voucherCount += group.voucherCount;
+        existing.latestVoucherDate ||= group.latestVoucherDate;
+        existing.phone ||= group.phone || "";
+      } else {
+        customerMap.set(group.customerKey, group);
+      }
+    });
+
+    const searchPattern = search.trim()
+      ? new RegExp(search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i")
+      : null;
+    let customers = [...customerMap.values()];
+    if (searchPattern) {
+      customers = customers.filter(
+        (customer) => searchPattern.test(customer.customerName) || customer.voucherCount > 0,
+      );
+    }
+    customers.sort((left, right) =>
+      left.customerName.localeCompare(right.customerName) ||
+      left.customerKey.localeCompare(right.customerKey),
+    );
+    const total = customers.length;
+    customers = customers.slice((page - 1) * limit, page * limit);
     res.json({
-      customers: result?.customers || [],
+      customers,
       total,
       page,
       pages: Math.ceil(total / limit),
