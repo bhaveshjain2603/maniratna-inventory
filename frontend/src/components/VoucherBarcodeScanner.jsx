@@ -3,6 +3,26 @@ import { BrowserMultiFormatOneDReader } from "@zxing/browser";
 import { DecodeHintType } from "@zxing/library";
 import { Close } from "@mui/icons-material";
 
+let sharedOcrWorkerPromise;
+
+const getOcrWorker = () => {
+  if (!sharedOcrWorkerPromise) {
+    sharedOcrWorkerPromise = (async () => {
+      const { createWorker } = await import("tesseract.js");
+      const worker = await createWorker("eng", 1);
+      await worker.setParameters({
+        tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
+        tessedit_pageseg_mode: "7",
+      });
+      return worker;
+    })().catch((error) => {
+      sharedOcrWorkerPromise = undefined;
+      throw error;
+    });
+  }
+  return sharedOcrWorkerPromise;
+};
+
 const cameraErrorMessage = (error) => {
   if (error?.name === "NotAllowedError" || error?.name === "PermissionDeniedError") {
     return "Camera access was denied. Allow camera permission in your browser settings, then try again.";
@@ -113,7 +133,11 @@ const VoucherBarcodeScanner = ({ onScan, onClose, paused = false }) => {
 
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: false,
-          video: { facingMode: { ideal: "environment" } },
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
         });
         if (cancelled) {
           stream.getTracks().forEach((track) => track.stop());
@@ -122,20 +146,9 @@ const VoucherBarcodeScanner = ({ onScan, onClose, paused = false }) => {
         video.srcObject = stream;
         await video.play();
         setStatus("Loading text recognition…");
-        const { createWorker } = await import("tesseract.js");
-        ocrWorker = await createWorker("eng", 1, {
-          logger: (message) => {
-            if (!cancelled && message.status === "recognizing text") {
-              setOcrBusy(true);
-            }
-          },
-        });
-        await ocrWorker.setParameters({
-          tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
-          tessedit_pageseg_mode: "11",
-        });
+        ocrWorker = await getOcrWorker();
         if (cancelled) return;
-        setStatus("Camera ready. Center the printed Product Code in view.");
+        setStatus("Hold the tag steady and center the printed code in view.");
         const canvas = document.createElement("canvas");
         const context = canvas.getContext("2d", { willReadFrequently: true });
         ocrTimer = window.setInterval(async () => {
@@ -143,19 +156,26 @@ const VoucherBarcodeScanner = ({ onScan, onClose, paused = false }) => {
           recognizing = true;
           setOcrBusy(true);
           try {
-            const cropY = Math.floor(video.videoHeight * 0.35);
-            const cropHeight = video.videoHeight - cropY;
-            canvas.width = video.videoWidth * 2;
-            canvas.height = cropHeight * 2;
+            // Product codes are printed on one short line below the barcode.
+            // Cropping and resizing this strip avoids OCR over the whole camera frame.
+            const cropX = Math.floor(video.videoWidth * 0.08);
+            const cropY = Math.floor(video.videoHeight * 0.45);
+            const cropWidth = Math.floor(video.videoWidth * 0.84);
+            const cropHeight = Math.floor(video.videoHeight * 0.42);
+            const scale = Math.min(1.5, 1000 / cropWidth);
+            canvas.width = Math.floor(cropWidth * scale);
+            canvas.height = Math.floor(cropHeight * scale);
             context.filter = "grayscale(1) contrast(1.35)";
-            context.drawImage(video, 0, cropY, video.videoWidth, cropHeight, 0, 0, canvas.width, canvas.height);
+            context.drawImage(video, cropX, cropY, cropWidth, cropHeight, 0, 0, canvas.width, canvas.height);
             context.filter = "none";
             const { data } = await ocrWorker.recognize(canvas);
             const tokens = (data.text || "").toUpperCase().match(/[A-Z]{2,5}\s*[0-9]{3,6}/g) || [];
             const detected = tokens.sort((a, b) => b.length - a.length)[0];
             const normalized = detected?.replace(/\s+/g, "") || "";
             if (!ocrCodeRef.current && normalized) {
-              if (ocrCandidateRef.current.code === normalized) {
+              if (data.confidence >= 65) {
+                ocrCandidateRef.current = { code: normalized, count: 2 };
+              } else if (ocrCandidateRef.current.code === normalized) {
                 ocrCandidateRef.current.count += 1;
               } else {
                 ocrCandidateRef.current = { code: normalized, count: 1 };
@@ -175,7 +195,7 @@ const VoucherBarcodeScanner = ({ onScan, onClose, paused = false }) => {
             recognizing = false;
             if (!cancelled) setOcrBusy(false);
           }
-        }, 1200);
+        }, 600);
       } catch (error) {
         handleCameraError(error);
       }
@@ -186,7 +206,6 @@ const VoucherBarcodeScanner = ({ onScan, onClose, paused = false }) => {
       cancelled = true;
       if (ocrTimer) window.clearInterval(ocrTimer);
       controls?.stop();
-      void ocrWorker?.terminate();
       const stream = video?.srcObject;
       if (stream && typeof stream.getTracks === "function") {
         stream.getTracks().forEach((track) => track.stop());
@@ -265,6 +284,11 @@ const VoucherBarcodeScanner = ({ onScan, onClose, paused = false }) => {
             playsInline
             className="aspect-video w-full rounded-xl bg-black object-cover"
           />
+          {scanMode === "ocr" && !cameraError && !ocrCode && (
+            <p className="text-center text-xs text-gray-500">
+              Keep the printed Product Code near the center of the camera view.
+            </p>
+          )}
           {scanMode === "ocr" && ocrCode && (
             <div className="flex items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3">
               <div>
