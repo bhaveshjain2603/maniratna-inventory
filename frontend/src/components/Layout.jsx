@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Link, useNavigate, Outlet } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import { Link, useNavigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import {
   Menu as MenuIcon,
@@ -19,6 +19,9 @@ const Layout = () => {
   const [sidebarOpen, setSidebarOpen] = useState(window.innerWidth >= 1024);
   const { logout, user } = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const contentRef = useRef(null);
+  const navRef = useRef(null);
 
   useEffect(() => {
     const handleResize = () => {
@@ -32,6 +35,11 @@ const Layout = () => {
 
     return () => window.removeEventListener('resize', handleResize);
   }, []);
+
+  useEffect(() => {
+    if (contentRef.current) contentRef.current.scrollTop = 0;
+    if (navRef.current) navRef.current.scrollTop = 0;
+  }, [pathname]);
 
   const handleLogout = () => {
     logout();
@@ -48,7 +56,7 @@ const Layout = () => {
   ];
 
   return (
-    <div className="flex min-h-screen min-h-[100dvh] w-full overflow-x-hidden bg-off-white">
+    <div className="flex h-screen h-[100dvh] w-full overflow-hidden bg-off-white">
       {isMobile && sidebarOpen && (
         <div
           className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[1px]"
@@ -57,7 +65,7 @@ const Layout = () => {
       )}
 
       <div
-        className={`fixed inset-y-0 left-0 z-50 flex h-screen h-[100dvh] w-56 flex-col overflow-y-auto bg-matte-black text-white shadow-xl transition-transform duration-300 lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:h-[100dvh] lg:shrink-0 lg:translate-x-0 lg:shadow-none ${
+        className={`fixed inset-y-0 left-0 z-50 flex h-screen h-[100dvh] w-56 flex-col overflow-hidden bg-matte-black text-white shadow-xl transition-transform duration-300 lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:h-[100dvh] lg:shrink-0 lg:translate-x-0 lg:shadow-none ${
           sidebarOpen || !isMobile ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -83,7 +91,7 @@ const Layout = () => {
           )}
         </div>
 
-        <nav className="flex-1 p-2 md:p-4 space-y-1 md:space-y-2">
+        <nav ref={navRef} className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2 md:space-y-2 md:p-4">
           {navItems.map((item) => (
             <Link
               key={item.path}
@@ -98,28 +106,26 @@ const Layout = () => {
             </Link>
           ))}
 
-          <div className="p-2 md:p-4 mt-6 border-t border-gray-700">
-            <button
-              onClick={() => navigate('/setup-2fa')}
-              className="w-full flex items-center justify-center space-x-2 p-2 md:p-3 bg-gray-600 hover:bg-gray-700 rounded-lg transition text-xs md:text-sm mb-2"
-            >
-              <SecurityIcon className="text-sm md:text-lg" />
-              {sidebarOpen && <span>Enable 2FA</span>}
-            </button>
-            <button
-              onClick={handleLogout}
-              className="w-full flex items-center justify-center space-x-2 p-2 md:p-3 bg-red-600 hover:bg-red-700 rounded-lg transition text-xs md:text-sm"
-            >
-              <LogoutIcon className="text-sm md:text-lg" />
-              {sidebarOpen && <span>Logout</span>}
-            </button>
-          </div>
-
         </nav>
-
+        <div className="shrink-0 border-t border-gray-700 p-2 md:p-4">
+          <button
+            onClick={() => navigate('/setup-2fa')}
+            className="mb-2 flex w-full items-center justify-center space-x-2 rounded-lg bg-gray-600 p-2 text-xs transition hover:bg-gray-700 md:p-3 md:text-sm"
+          >
+            <SecurityIcon className="text-sm md:text-lg" />
+            {sidebarOpen && <span>Enable 2FA</span>}
+          </button>
+          <button
+            onClick={handleLogout}
+            className="flex w-full items-center justify-center space-x-2 rounded-lg bg-red-600 p-2 text-xs transition hover:bg-red-700 md:p-3 md:text-sm"
+          >
+            <LogoutIcon className="text-sm md:text-lg" />
+            {sidebarOpen && <span>Logout</span>}
+          </button>
+        </div>
       </div>
 
-      <div className="flex min-h-screen min-h-[100dvh] min-w-0 flex-1 flex-col">
+      <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <div className="sticky top-0 z-30 flex items-center justify-between border-b border-gray-200 bg-white p-3 shadow-sm sm:p-4">
           <div className="flex items-center space-x-2 md:space-x-4 min-w-0">
             {isMobile && (
@@ -143,7 +149,7 @@ const Layout = () => {
           </div>
         </div>
 
-        <main className="min-w-0 flex-1 overflow-x-hidden p-3 sm:p-4 lg:p-6">
+        <main ref={contentRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-4 lg:p-6">
           <Outlet />
         </main>
       </div>
