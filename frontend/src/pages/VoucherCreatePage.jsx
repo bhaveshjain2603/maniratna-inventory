@@ -1,11 +1,9 @@
-import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
-import { ArrowBack, CameraAlt, DeleteOutline, PersonAddAlt1 } from "@mui/icons-material";
+import { ArrowBack, DeleteOutline, PersonAddAlt1 } from "@mui/icons-material";
 import api from "../utils/api";
 import { fineWeightFromUnits, fineWeightUnits } from "../utils/fineWeight";
-
-const VoucherBarcodeScanner = lazy(() => import("../components/VoucherBarcodeScanner"));
 
 const num = (value) => Number(value || 0);
 const round = (value, digits) => Number(Number(value).toFixed(digits));
@@ -34,7 +32,6 @@ const VoucherCreatePage = () => {
   const [stoneLess, setStoneLess] = useState(false);
   const [pendingMode, setPendingMode] = useState(null);
   const [code, setCode] = useState("");
-  const [scannerOpen, setScannerOpen] = useState(false);
   const [duplicateCandidates, setDuplicateCandidates] = useState(null);
   const [items, setItems] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -489,29 +486,12 @@ const VoucherCreatePage = () => {
           <button className="rounded-lg bg-matte-black px-5 py-2 font-semibold text-white">
             Add
           </button>
-          <button
-            type="button"
-            onClick={() => setScannerOpen(true)}
-            className="inline-flex items-center justify-center gap-2 rounded-lg border border-gold px-4 py-2 font-semibold text-matte-black hover:bg-amber-50"
-          >
-            <CameraAlt fontSize="small" />
-            Scan Product
-          </button>
         </form>
         <p className="mt-2 text-xs text-gray-500">
           Only available individually tagged products can be added. Percentage
           is entered for each item.
         </p>
       </section>
-      {scannerOpen && (
-        <Suspense fallback={<div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4 text-white">Loading camera scanner…</div>}>
-          <VoucherBarcodeScanner
-            onScan={lookupProductCode}
-            onClose={() => setScannerOpen(false)}
-            paused={Boolean(duplicateCandidates)}
-          />
-        </Suspense>
-      )}
       {duplicateCandidates && (
         <div className="fixed inset-0 z-[60] grid place-items-center bg-black/60 p-3 sm:p-6">
           <section
