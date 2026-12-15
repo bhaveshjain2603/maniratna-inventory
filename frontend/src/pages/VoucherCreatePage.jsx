@@ -427,7 +427,7 @@ const VoucherCreatePage = () => {
           />
         </label>
       </section>
-      <section className="bg-white rounded-xl p-4 shadow-sm sm:p-5">
+      <section className="bg-white rounded-xl shadow-sm p-5">
         <h2 className="font-semibold text-lg mb-3">Add products</h2>
         <form onSubmit={addProduct} className="flex gap-2">
           <input
@@ -446,7 +446,7 @@ const VoucherCreatePage = () => {
           is entered for each item.
         </p>
       </section>
-      <section className="hidden overflow-hidden rounded-xl bg-white shadow-sm xl:block">
+      <section className="bg-white rounded-xl shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px]">
             <thead className="bg-matte-black text-white">
@@ -569,62 +569,7 @@ const VoucherCreatePage = () => {
           </table>
         </div>
       </section>
-      <section className="space-y-3 xl:hidden">
-        {items.length ? items.map((item, index) => {
-          const net = stoneLess ? item.grossWeight - item.stoneWeight : item.grossWeight;
-          return (
-            <article key={item.productId} className="rounded-xl bg-white p-4 shadow-sm">
-              <div className="mb-3 flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-xs text-gray-500">Product {index + 1}</p>
-                  <p className="break-all font-semibold text-matte-black">{item.productCode}</p>
-                </div>
-                <button
-                  aria-label={`Remove ${item.productCode}`}
-                  onClick={() => setItems((current) => current.filter((entry) => entry.productId !== item.productId))}
-                  className="shrink-0 rounded-lg p-2 text-red-600 hover:bg-red-50"
-                >
-                  <DeleteOutline />
-                </button>
-              </div>
-              <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
-                <div><p className="text-xs text-gray-500">Gross weight</p><p>{item.grossWeight.toFixed(3)} g</p></div>
-                {stoneLess && <div><p className="text-xs text-gray-500">Stone weight</p><p>{item.stoneWeight.toFixed(3)} g</p></div>}
-                <div><p className="text-xs text-gray-500">Net weight</p><p>{net.toFixed(3)} g</p></div>
-                <label className="text-xs text-gray-500">
-                  Percentage (%)
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="0.01"
-                    value={item.percentage}
-                    onChange={(e) => setItems((current) => current.map((entry) => entry.productId === item.productId ? { ...entry, percentage: e.target.value } : entry))}
-                    className="mt-1 w-full rounded-lg border p-2 text-sm text-gray-900"
-                    placeholder="%"
-                  />
-                </label>
-                <div><p className="text-xs text-gray-500">Fine weight</p><p>{item.percentage === "" ? "—" : fineWeightFromUnits(fineWeightUnits(round(net, 3), num(item.percentage))).toFixed(3) + " g"}</p></div>
-                {stoneLess && <>
-                  <label className="text-xs text-gray-500">
-                    Stone rate
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={item.stoneRate}
-                      onChange={(e) => setItems((current) => current.map((entry) => entry.productId === item.productId ? { ...entry, stoneRate: e.target.value } : entry))}
-                      className="mt-1 w-full rounded-lg border p-2 text-sm text-gray-900"
-                    />
-                  </label>
-                  <div><p className="text-xs text-gray-500">Stone amount</p><p>₹{(item.stoneWeight * num(item.stoneRate)).toFixed(2)}</p></div>
-                </>}
-              </div>
-            </article>
-          );
-        }) : <div className="rounded-xl bg-white p-8 text-center text-sm text-gray-500 shadow-sm">No products added yet</div>}
-      </section>
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {[
           ["Products", totals.count],
           ["Gross weight", `${totals.gross.toFixed(3)} g`],
