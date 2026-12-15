@@ -107,20 +107,23 @@ const Layout = () => {
           ))}
 
         </nav>
-        <div className="shrink-0 border-t border-gray-700 p-2 md:p-4">
+        <div
+          className="shrink-0 border-t border-gray-700 p-2 sm:p-3"
+          style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}
+        >
           <button
             onClick={() => navigate('/setup-2fa')}
-            className="mb-2 flex w-full items-center justify-center space-x-2 rounded-lg bg-gray-600 p-2 text-xs transition hover:bg-gray-700 md:p-3 md:text-sm"
+            className="mb-2 flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-gray-600 px-2 py-2 text-xs transition hover:bg-gray-700 sm:text-sm"
           >
-            <SecurityIcon className="text-sm md:text-lg" />
-            {sidebarOpen && <span>Enable 2FA</span>}
+            <SecurityIcon className="shrink-0 text-base" />
+            {sidebarOpen && <span className="truncate">Enable 2FA</span>}
           </button>
           <button
             onClick={handleLogout}
-            className="flex w-full items-center justify-center space-x-2 rounded-lg bg-red-600 p-2 text-xs transition hover:bg-red-700 md:p-3 md:text-sm"
+            className="flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-red-600 px-2 py-2 text-xs transition hover:bg-red-700 sm:text-sm"
           >
-            <LogoutIcon className="text-sm md:text-lg" />
-            {sidebarOpen && <span>Logout</span>}
+            <LogoutIcon className="shrink-0 text-base" />
+            {sidebarOpen && <span className="truncate">Logout</span>}
           </button>
         </div>
       </div>
