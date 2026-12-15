@@ -18,6 +18,52 @@ const bulkCategories = new Set([
   "Baby Rings (Without Tag)",
 ]);
 const round = (value, places) => Number(Number(value).toFixed(places));
+const hydrateVoucherStoneWeights = async (vouchers) => {
+  const values = vouchers.map((voucher) => voucher.toObject());
+  const missingItems = values.flatMap((voucher) =>
+    voucher.items
+      .filter((item) => item.stoneWeight == null && item.product)
+      .map((item) => ({ voucherId: String(voucher._id), productId: String(item.product) })),
+  );
+  const soldTransactions = missingItems.length
+    ? await Transaction.find({
+        voucher: { $in: values.map((voucher) => voucher._id) },
+        statusType: "Sold",
+      })
+        .select("voucher product weight.stone")
+        .lean()
+    : [];
+  const stoneWeightsByVoucherItem = new Map(
+    soldTransactions.map((transaction) => [
+      `${transaction.voucher}:${transaction.product}`,
+      Number(transaction.weight?.stone || 0),
+    ]),
+  );
+  const missingProductIds = missingItems
+    .filter(({ voucherId, productId }) => !stoneWeightsByVoucherItem.has(`${voucherId}:${productId}`))
+    .map(({ productId }) => productId);
+  const products = missingProductIds.length
+    ? await Product.find({ _id: { $in: missingProductIds } })
+        .select("weight.stone")
+        .lean()
+    : [];
+  const stoneWeightsByProductId = new Map(
+    products.map((product) => [String(product._id), Number(product.weight?.stone || 0)]),
+  );
+
+  return values.map((value) => {
+    value.items = value.items.map((item) => ({
+      ...item,
+      stoneWeight:
+        item.stoneWeight == null
+          ? stoneWeightsByVoucherItem.get(`${value._id}:${item.product}`) ??
+            stoneWeightsByProductId.get(String(item.product)) ??
+            0
+          : Number(item.stoneWeight),
+    }));
+    return value;
+  });
+};
 const userId = (req) =>
   mongoose.Types.ObjectId.isValid(req.user?.id) ? req.user.id : undefined;
 
@@ -225,7 +271,7 @@ const prepareDraft = async ({ items = [], stoneLess, session }) => {
       productCode: product.productCode,
       category: product.category,
       grossWeight: round(gross, 3),
-      stoneWeight: stoneLess ? round(stone, 3) : null,
+      stoneWeight: round(stone, 3),
       netWeight,
       percentage,
       fineWeight: fineWeightFromUnits(itemFineUnits),
@@ -236,7 +282,7 @@ const prepareDraft = async ({ items = [], stoneLess, session }) => {
   const totals = savedItems.reduce((sum, item) => ({
     totalProducts: sum.totalProducts + 1,
     totalGrossWeight: round(sum.totalGrossWeight + item.grossWeight, 3),
-    totalStoneWeight: round(sum.totalStoneWeight + (item.stoneWeight || 0), 3),
+    totalStoneWeight: round(sum.totalStoneWeight + (stoneLess ? item.stoneWeight || 0 : 0), 3),
     totalNetWeight: round(sum.totalNetWeight + item.netWeight, 3),
     totalFineWeight: sum.totalFineWeight,
     totalStoneAmount: round(sum.totalStoneAmount + (item.stoneAmount || 0), 2),
@@ -408,7 +454,7 @@ export const finalizeVoucher = async (req, res) => {
         productCode: product.productCode,
         category: product.category,
         grossWeight: round(gross, 3),
-        stoneWeight: stoneLess ? round(stone, 3) : null,
+        stoneWeight: round(stone, 3),
         netWeight: net,
         percentage,
         fineWeight: fine,
@@ -421,7 +467,7 @@ export const finalizeVoucher = async (req, res) => {
         totalProducts: sum.totalProducts + 1,
         totalGrossWeight: round(sum.totalGrossWeight + item.grossWeight, 3),
         totalStoneWeight: round(
-          sum.totalStoneWeight + (item.stoneWeight || 0),
+          sum.totalStoneWeight + (stoneLess ? item.stoneWeight || 0 : 0),
           3,
         ),
         totalNetWeight: round(sum.totalNetWeight + item.netWeight, 3),
@@ -592,11 +638,10 @@ export const getVouchers = async (req, res) => {
         .limit(limit),
       Voucher.countDocuments(filter),
     ]);
-    const normalizedVouchers = vouchers.map((voucher) => {
-      const value = voucher.toObject();
+    const normalizedVouchers = await hydrateVoucherStoneWeights(vouchers);
+    normalizedVouchers.forEach((value) => {
       value.totals ||= {};
       value.totals.totalFineWeight = totalFineWeightFromItems(value.items);
-      return value;
     });
     res.json({
       vouchers: normalizedVouchers,
@@ -617,7 +662,7 @@ export const getVoucher = async (req, res) => {
       return res.status(400).json({ message: "Invalid voucher ID" });
     const voucher = await Voucher.findById(req.params.id);
     if (!voucher) return res.status(404).json({ message: "Voucher not found" });
-    const value = voucher.toObject();
+    const [value] = await hydrateVoucherStoneWeights([voucher]);
     value.totals ||= {};
     value.totals.totalFineWeight = totalFineWeightFromItems(value.items);
     res.json({ voucher: value });
@@ -706,9 +751,10 @@ export const cancelVoucher = async (req, res) => {
       voucher.cancellationReason = reason;
       updated = await voucher.save({ session });
     });
+    const [voucher] = await hydrateVoucherStoneWeights([updated]);
     res.json({
       message: "Voucher cancelled and products restored",
-      voucher: updated,
+      voucher,
     });
   } catch (error) {
     const unsupported =

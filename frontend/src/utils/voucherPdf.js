@@ -1,3 +1,5 @@
+import { sortVoucherItemsPlainFirst } from "./voucherItems";
+
 const escapeHtml = (value = "") =>
   String(value).replace(
     /[&<>"']/g,
@@ -29,7 +31,7 @@ export const exportVoucherPdf = (voucher) => {
         "Percentage (%)",
         "Fine Weight",
       ];
-  const rows = (voucher.items || [])
+  const rows = sortVoucherItemsPlainFirst(voucher.items || [])
     .map(
       (item, index) =>
         `<tr><td>${index + 1}</td><td class="product-code">${escapeHtml(item.productCode)}</td><td>${fixed(item.grossWeight, 3)}</td>${stoneLess ? `<td>${fixed(item.stoneWeight, 3)}</td>` : ""}<td>${fixed(item.netWeight, 3)}</td><td>${fixed(item.percentage, 2)}%</td><td>${fixed(item.fineWeight, 3)}</td>${stoneLess ? `<td class="stone-amount">₹${fixed(item.stoneAmount, 2)}</td>` : ""}</tr>`,

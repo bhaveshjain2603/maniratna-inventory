@@ -4,6 +4,10 @@ import toast from "react-hot-toast";
 import { ArrowBack, PictureAsPdf } from "@mui/icons-material";
 import api from "../utils/api";
 import { exportVoucherPdf } from "../utils/voucherPdf";
+import {
+  grossWeightByItemType,
+  sortVoucherItemsPlainFirst,
+} from "../utils/voucherItems";
 
 const VoucherDetailPage = () => {
   const { id } = useParams();
@@ -50,6 +54,7 @@ const VoucherDetailPage = () => {
     );
   const stoneLess = Boolean(voucher.stoneLess);
   const totals = voucher.totals || {};
+  const grossWeightBreakdown = grossWeightByItemType(voucher.items);
   return (
     <div className="max-w-6xl mx-auto space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -154,7 +159,7 @@ const VoucherDetailPage = () => {
             </tr>
           </thead>
           <tbody className="divide-y">
-            {voucher.items.map((item, index) => (
+            {sortVoucherItemsPlainFirst(voucher.items).map((item, index) => (
               <tr key={item.productCode}>
                 <td className="p-3">{index + 1}</td>
                 <td className="p-3 font-semibold">{item.productCode}</td>
@@ -183,6 +188,14 @@ const VoucherDetailPage = () => {
           [
             "Total Gross Weight",
             `${Number(totals.totalGrossWeight).toFixed(3)} g`,
+          ],
+          [
+            "Total Gross Weight (Plain Items)",
+            `${grossWeightBreakdown.plain.toFixed(3)} g`,
+          ],
+          [
+            "Total Gross Weight (Stone Items)",
+            `${grossWeightBreakdown.stone.toFixed(3)} g`,
           ],
           ...(stoneLess
             ? [

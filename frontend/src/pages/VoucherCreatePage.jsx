@@ -4,6 +4,7 @@ import toast from "react-hot-toast";
 import { ArrowBack, DeleteOutline, PersonAddAlt1 } from "@mui/icons-material";
 import api from "../utils/api";
 import { fineWeightFromUnits, fineWeightUnits } from "../utils/fineWeight";
+import { sortVoucherItemsPlainFirst } from "../utils/voucherItems";
 
 const num = (value) => Number(value || 0);
 const round = (value, digits) => Number(Number(value).toFixed(digits));
@@ -129,6 +130,14 @@ const VoucherCreatePage = () => {
           return {
             count: sum.count + 1,
             gross: round(sum.gross + item.grossWeight, 3),
+            plainGross: round(
+              sum.plainGross + (item.stoneWeight > 0 ? 0 : item.grossWeight),
+              3,
+            ),
+            stoneGross: round(
+              sum.stoneGross + (item.stoneWeight > 0 ? item.grossWeight : 0),
+              3,
+            ),
             stone: round(sum.stone + (stoneLess ? item.stoneWeight : 0), 3),
             net: round(sum.net + net, 3),
             fineUnits:
@@ -139,7 +148,16 @@ const VoucherCreatePage = () => {
             ),
           };
         },
-        { count: 0, gross: 0, stone: 0, net: 0, fineUnits: 0, amount: 0 },
+        {
+          count: 0,
+          gross: 0,
+          plainGross: 0,
+          stoneGross: 0,
+          stone: 0,
+          net: 0,
+          fineUnits: 0,
+          amount: 0,
+        },
       ),
     [items, stoneLess],
   );
@@ -263,7 +281,7 @@ const VoucherCreatePage = () => {
     voucherDate,
     stoneLess,
     reservationId: draftId ? undefined : numberReservation?.reservationId,
-    items: items.map((item) => ({
+    items: sortVoucherItemsPlainFirst(items).map((item) => ({
       productId: item.productId,
       percentage: item.percentage === "" ? null : num(item.percentage),
       stoneRate: stoneLess ? num(item.stoneRate) : null,
@@ -568,7 +586,7 @@ const VoucherCreatePage = () => {
               </tr>
             </thead>
             <tbody className="divide-y">
-              {items.map((item, index) => {
+              {sortVoucherItemsPlainFirst(items).map((item, index) => {
                 const net = stoneLess
                   ? item.grossWeight - item.stoneWeight
                   : item.grossWeight;
@@ -669,6 +687,8 @@ const VoucherCreatePage = () => {
         {[
           ["Products", totals.count],
           ["Gross weight", `${totals.gross.toFixed(3)} g`],
+          ["Total Gross Weight (Plain Items)", `${totals.plainGross.toFixed(3)} g`],
+          ["Total Gross Weight (Stone Items)", `${totals.stoneGross.toFixed(3)} g`],
           ...(stoneLess
             ? [["Stone weight", `${totals.stone.toFixed(3)} g`]]
             : []),
@@ -773,6 +793,10 @@ const VoucherCreatePage = () => {
               <p>
                 <b>Gross / Net / Fine:</b> {totals.gross.toFixed(3)} g /{" "}
                 {totals.net.toFixed(3)} g / {fineTotal.toFixed(3)} g
+              </p>
+              <p>
+                <b>Gross weight — Plain / Stone Items:</b>{" "}
+                {totals.plainGross.toFixed(3)} g / {totals.stoneGross.toFixed(3)} g
               </p>
               {stoneLess && (
                 <p>

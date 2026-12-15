@@ -4,6 +4,7 @@ import toast from "react-hot-toast";
 import { Add, PictureAsPdf, Visibility } from "@mui/icons-material";
 import api from "../utils/api";
 import { exportVoucherPdf } from "../utils/voucherPdf";
+import { grossWeightByItemType } from "../utils/voucherItems";
 
 const VoucherHistoryPage = () => {
   const [filters, setFilters] = useState({
@@ -192,7 +193,9 @@ const VoucherHistoryPage = () => {
           ) : data.vouchers.length === 0 ? (
             <p className="p-8 text-center text-sm text-gray-500">No vouchers found</p>
           ) : (
-            data.vouchers.map((voucher) => (
+            data.vouchers.map((voucher) => {
+              const grossBreakdown = grossWeightByItemType(voucher.items);
+              return (
               <article key={voucher._id} className="p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -222,6 +225,14 @@ const VoucherHistoryPage = () => {
                   <div>
                     <dt className="text-xs text-gray-500">Gross weight</dt>
                     <dd className="font-medium">{weight(voucher.totals?.totalGrossWeight)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-gray-500">Total Gross Weight (Plain Items)</dt>
+                    <dd className="font-medium">{weight(grossBreakdown.plain)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-gray-500">Total Gross Weight (Stone Items)</dt>
+                    <dd className="font-medium">{weight(grossBreakdown.stone)}</dd>
                   </div>
                   <div>
                     <dt className="text-xs text-gray-500">Net weight</dt>
@@ -264,7 +275,8 @@ const VoucherHistoryPage = () => {
                   )}
                 </div>
               </article>
-            ))
+              );
+            })
           )}
         </div>
 
