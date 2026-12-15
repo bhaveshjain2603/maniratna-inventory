@@ -2,13 +2,12 @@ import express from 'express';
 import { authenticate } from '../middleware/auth.js';
 import {
   cancelVoucher, createCustomer, createVoucherDraft, finalizeVoucher, getCustomers, reserveVoucherNumber,
-  getVoucher, getVoucherCustomers, getVouchers, lookupVoucherProduct,
+  getVoucher, getVouchers, lookupVoucherProduct,
   updateVoucherDraft,
 } from '../controllers/voucherController.js';
 
 const router = express.Router();
 router.use(authenticate);
-router.get('/customers/history', getVoucherCustomers);
 router.get('/customers', getCustomers);
 router.post('/customers', createCustomer);
 router.post('/number', reserveVoucherNumber);

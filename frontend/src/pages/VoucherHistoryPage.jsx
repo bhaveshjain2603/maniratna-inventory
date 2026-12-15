@@ -6,6 +6,24 @@ import api from "../utils/api";
 import { exportVoucherPdf } from "../utils/voucherPdf";
 import { grossWeightByItemType } from "../utils/voucherItems";
 
+const fetchAllVouchers = async (filters) => {
+  const firstPage = await api.get("/vouchers", {
+    params: { ...filters, page: 1, limit: 50 },
+  });
+  const pages = Math.max(1, Number(firstPage.data.pages) || 1);
+  const remainingPages = await Promise.all(
+    Array.from({ length: pages - 1 }, (_, index) =>
+      api.get("/vouchers", {
+        params: { ...filters, page: index + 2, limit: 50 },
+      }),
+    ),
+  );
+  return [
+    ...(firstPage.data.vouchers || []),
+    ...remainingPages.flatMap((response) => response.data.vouchers || []),
+  ];
+};
+
 const VoucherHistoryPage = () => {
   const [filters, setFilters] = useState({
     search: "",
@@ -20,23 +38,85 @@ const VoucherHistoryPage = () => {
     const timer = setTimeout(() => {
       setLoading(true);
       setLoadError("");
-      api
-        .get(selectedCustomer ? "/vouchers" : "/vouchers/customers/history", {
-          params: {
-            ...filters,
-            page,
-            limit: selectedCustomer ? 10 : 12,
-            ...(selectedCustomer ? { customerKey: selectedCustomer.customerKey } : {}),
-          },
-        })
-        .then((response) =>
+      const customerRequest = selectedCustomer
+        ? Promise.resolve([])
+        : api.get("/vouchers/customers").then((response) => response.data.customers || []);
+      Promise.all([fetchAllVouchers(filters), customerRequest])
+        .then(([vouchers, customerRecords]) => {
+          if (selectedCustomer) {
+            const matchesCustomer = (voucher) => {
+              const voucherCustomerId = voucher.customer?._id || voucher.customer;
+              if (selectedCustomer.customerKey.startsWith("legacy:")) {
+                return !voucherCustomerId &&
+                  (voucher.customerSnapshot?.name || "Customer not specified") === selectedCustomer.customerName;
+              }
+              return String(voucherCustomerId || "") === selectedCustomer.customerKey;
+            };
+            const customerVouchers = vouchers.filter(matchesCustomer);
+            const total = customerVouchers.length;
+            const limit = 10;
+            setData({
+              vouchers: customerVouchers.slice((page - 1) * limit, page * limit),
+              customers: [],
+              total,
+              pages: Math.ceil(total / limit),
+            });
+            return;
+          }
+
+          const customerCards = new Map(
+            customerRecords.map((customer) => [String(customer._id), {
+              customerId: customer._id,
+              customerKey: String(customer._id),
+              customerName: customer.name,
+              phone: customer.phone || "",
+              voucherCount: 0,
+              latestVoucherDate: null,
+            }]),
+          );
+          vouchers.forEach((voucher) => {
+            const customerId = voucher.customer?._id || voucher.customer;
+            const customerName = voucher.customerSnapshot?.name || "Customer not specified";
+            const customerKey = customerId ? String(customerId) : `legacy:${customerName}`;
+            const card = customerCards.get(customerKey);
+            if (card) {
+              card.voucherCount += 1;
+              if (!card.latestVoucherDate || new Date(voucher.voucherDate) > new Date(card.latestVoucherDate)) {
+                card.latestVoucherDate = voucher.voucherDate;
+              }
+              card.phone ||= voucher.customerSnapshot?.phone || "";
+            } else {
+              customerCards.set(customerKey, {
+                customerId: customerId || null,
+                customerKey,
+                customerName,
+                phone: voucher.customerSnapshot?.phone || "",
+                voucherCount: 1,
+                latestVoucherDate: voucher.voucherDate,
+              });
+            }
+          });
+
+          const searchText = filters.search.trim().toLocaleLowerCase();
+          let customers = [...customerCards.values()];
+          if (searchText) {
+            customers = customers.filter(
+              (customer) => customer.customerName.toLocaleLowerCase().includes(searchText) || customer.voucherCount > 0,
+            );
+          }
+          customers.sort((left, right) =>
+            left.customerName.localeCompare(right.customerName) ||
+            left.customerKey.localeCompare(right.customerKey),
+          );
+          const total = customers.length;
+          const limit = 12;
           setData({
-            vouchers: response.data.vouchers || [],
-            customers: response.data.customers || [],
-            total: response.data.total || 0,
-            pages: response.data.pages || 0,
-          }),
-        )
+            vouchers: [],
+            customers: customers.slice((page - 1) * limit, page * limit),
+            total,
+            pages: Math.ceil(total / limit),
+          });
+        })
         .catch((error) => {
           const message = error.response?.data?.message || error.message || "Unable to load voucher history";
           setLoadError(message);
