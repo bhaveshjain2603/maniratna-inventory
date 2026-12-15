@@ -20,6 +20,7 @@ const VoucherBarcodeScanner = ({ onScan, onClose, paused = false }) => {
   const videoRef = useRef(null);
   const onScanRef = useRef(onScan);
   const ocrCodeRef = useRef("");
+  const ocrCandidateRef = useRef({ code: "", count: 0 });
   const seenCodesRef = useRef(new Set());
   const scanQueueRef = useRef([]);
   const processingRef = useRef(false);
@@ -150,13 +151,23 @@ const VoucherBarcodeScanner = ({ onScan, onClose, paused = false }) => {
             context.drawImage(video, 0, cropY, video.videoWidth, cropHeight, 0, 0, canvas.width, canvas.height);
             context.filter = "none";
             const { data } = await ocrWorker.recognize(canvas);
-            const tokens = (data.text || "").toUpperCase().match(/[A-Z]{2,8}\s*[0-9]{2,8}/g) || [];
+            const tokens = (data.text || "").toUpperCase().match(/[A-Z]{2,5}\s*[0-9]{3,6}/g) || [];
             const detected = tokens.sort((a, b) => b.length - a.length)[0];
             const normalized = detected?.replace(/\s+/g, "") || "";
-            if (normalized && normalized !== ocrCodeRef.current) {
-              ocrCodeRef.current = normalized;
-              setOcrCode(normalized);
-              setStatus(`Possible product code: ${normalized}. Check it before adding.`);
+            if (!ocrCodeRef.current && normalized) {
+              if (ocrCandidateRef.current.code === normalized) {
+                ocrCandidateRef.current.count += 1;
+              } else {
+                ocrCandidateRef.current = { code: normalized, count: 1 };
+              }
+            } else if (!ocrCodeRef.current) {
+              ocrCandidateRef.current = { code: "", count: 0 };
+            }
+            if (!ocrCodeRef.current && ocrCandidateRef.current.count >= 2) {
+              const confirmedCode = ocrCandidateRef.current.code;
+              ocrCodeRef.current = confirmedCode;
+              setOcrCode(confirmedCode);
+              setStatus(`Possible product code: ${confirmedCode}. Check it before adding.`);
             }
           } catch {
             if (!cancelled) setStatus("Could not read the text. Move closer and steady the tag.");
@@ -191,6 +202,7 @@ const VoucherBarcodeScanner = ({ onScan, onClose, paused = false }) => {
     const selectedCode = ocrCode;
     if (!selectedCode) return;
     ocrCodeRef.current = "";
+    ocrCandidateRef.current = { code: "", count: 0 };
     setStatus(`Checking ${selectedCode}…`);
     try {
       const result = await onScanRef.current(selectedCode);
@@ -203,6 +215,13 @@ const VoucherBarcodeScanner = ({ onScan, onClose, paused = false }) => {
       setStatus(`Could not check ${selectedCode}. Try again or use manual entry.`);
     }
     setOcrCode("");
+  };
+
+  const retryOcr = () => {
+    ocrCodeRef.current = "";
+    ocrCandidateRef.current = { code: "", count: 0 };
+    setOcrCode("");
+    setStatus("Center only the printed Product Code in view.");
   };
 
   return (
@@ -232,10 +251,10 @@ const VoucherBarcodeScanner = ({ onScan, onClose, paused = false }) => {
 
         <div className="space-y-3 p-4 sm:p-5">
           <div className="flex gap-2" role="group" aria-label="Scanning method">
-            <button type="button" onClick={() => { ocrCodeRef.current = ""; setOcrCode(""); setScanMode("barcode"); }} className={`flex-1 rounded-lg border px-3 py-2 text-sm font-medium ${scanMode === "barcode" ? "border-matte-black bg-matte-black text-white" : "border-gray-300"}`}>
+            <button type="button" onClick={() => { retryOcr(); setScanMode("barcode"); }} className={`flex-1 rounded-lg border px-3 py-2 text-sm font-medium ${scanMode === "barcode" ? "border-matte-black bg-matte-black text-white" : "border-gray-300"}`}>
               Barcode
             </button>
-            <button type="button" onClick={() => { ocrCodeRef.current = ""; setOcrCode(""); setScanMode("ocr"); }} className={`flex-1 rounded-lg border px-3 py-2 text-sm font-medium ${scanMode === "ocr" ? "border-matte-black bg-matte-black text-white" : "border-gray-300"}`}>
+            <button type="button" onClick={() => { retryOcr(); setScanMode("ocr"); }} className={`flex-1 rounded-lg border px-3 py-2 text-sm font-medium ${scanMode === "ocr" ? "border-matte-black bg-matte-black text-white" : "border-gray-300"}`}>
               Printed code (OCR)
             </button>
           </div>
@@ -254,6 +273,9 @@ const VoucherBarcodeScanner = ({ onScan, onClose, paused = false }) => {
               </div>
               <button type="button" onClick={addRecognizedCode} disabled={ocrBusy} className="rounded-lg bg-matte-black px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
                 Use code
+              </button>
+              <button type="button" onClick={retryOcr} className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium">
+                Try again
               </button>
             </div>
           )}
