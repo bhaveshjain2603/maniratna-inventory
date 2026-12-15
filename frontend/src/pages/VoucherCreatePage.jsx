@@ -1,9 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
-import { ArrowBack, DeleteOutline, PersonAddAlt1 } from "@mui/icons-material";
+import { ArrowBack, CameraAlt, DeleteOutline, PersonAddAlt1 } from "@mui/icons-material";
 import api from "../utils/api";
 import { fineWeightFromUnits, fineWeightUnits } from "../utils/fineWeight";
+
+const VoucherBarcodeScanner = lazy(() => import("../components/VoucherBarcodeScanner"));
 
 const num = (value) => Number(value || 0);
 const round = (value, digits) => Number(Number(value).toFixed(digits));
@@ -32,6 +34,8 @@ const VoucherCreatePage = () => {
   const [stoneLess, setStoneLess] = useState(false);
   const [pendingMode, setPendingMode] = useState(null);
   const [code, setCode] = useState("");
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [duplicateCandidates, setDuplicateCandidates] = useState(null);
   const [items, setItems] = useState([]);
   const [busy, setBusy] = useState(false);
   const [showFinalize, setShowFinalize] = useState(false);
@@ -168,29 +172,74 @@ const VoucherCreatePage = () => {
     setPendingMode(null);
   };
 
-  const addProduct = async (event) => {
-    event.preventDefault();
-    const productCode = code.trim().toUpperCase();
-    if (!productCode) return;
+  const lookupProductCode = async (rawCode) => {
+    const productCode = String(rawCode || "").trim().toUpperCase();
+    if (!productCode) return { added: false };
     if (items.some((item) => item.productCode === productCode)) {
       toast.error("This product is already in the voucher");
-      return;
+      return { added: false };
     }
     try {
       const response = await api.get(
         `/vouchers/products/${encodeURIComponent(productCode)}`,
         { params: { stoneLess } },
       );
+      if (response.data.products?.length > 1) {
+        setDuplicateCandidates({ code: productCode, products: response.data.products });
+        return { choice: true };
+      }
       const product = response.data.product;
+      if (!product) {
+        toast.error("Product not found");
+        return { added: false };
+      }
+      if (items.some((item) => item.productId === String(product.id))) {
+        toast.error("This product is already in the voucher");
+        return { added: false };
+      }
       setItems((current) => [
         ...current,
         { ...product, productId: product.id, percentage: "", stoneRate: 1000 },
       ]);
       setCode("");
       requestAnimationFrame(() => productInput.current?.focus());
+      toast.success(`${product.productCode} added to voucher`);
+      return { added: true };
     } catch (error) {
       toast.error(error.response?.data?.message || "Product not found");
+      return { added: false };
     }
+  };
+
+  const addProduct = async (event) => {
+    event.preventDefault();
+    await lookupProductCode(code);
+  };
+
+  const selectDuplicateCandidate = (product) => {
+    if (!product.eligible) return;
+    if (items.some((item) => item.productCode === product.productCode)) {
+      toast.error("A product with this code is already in the voucher");
+      setDuplicateCandidates(null);
+      return;
+    }
+    setItems((current) => [
+      ...current,
+      {
+        id: product.id,
+        productId: String(product.id),
+        productCode: product.productCode,
+        category: product.category,
+        grossWeight: Number(product.grossWeight),
+        stoneWeight: Number(product.stoneWeight || 0),
+        percentage: "",
+        stoneRate: 1000,
+      },
+    ]);
+    setCode("");
+    setDuplicateCandidates(null);
+    requestAnimationFrame(() => productInput.current?.focus());
+    toast.success(`${product.productCode} added to voucher`);
   };
 
   const saveCustomer = async (event) => {
@@ -429,7 +478,7 @@ const VoucherCreatePage = () => {
       </section>
       <section className="bg-white rounded-xl shadow-sm p-5">
         <h2 className="font-semibold text-lg mb-3">Add products</h2>
-        <form onSubmit={addProduct} className="flex gap-2">
+        <form onSubmit={addProduct} className="flex flex-col gap-2 sm:flex-row">
           <input
             ref={productInput}
             value={code}
@@ -437,8 +486,16 @@ const VoucherCreatePage = () => {
             placeholder="Scan or enter product code"
             className="min-w-0 flex-1 px-3 md:px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-gold focus:border-transparent text-xs md:text-sm"
           />
-          <button className="rounded-lg bg-matte-black px-5 font-semibold text-white">
+          <button className="rounded-lg bg-matte-black px-5 py-2 font-semibold text-white">
             Add
+          </button>
+          <button
+            type="button"
+            onClick={() => setScannerOpen(true)}
+            className="inline-flex items-center justify-center gap-2 rounded-lg border border-gold px-4 py-2 font-semibold text-matte-black hover:bg-amber-50"
+          >
+            <CameraAlt fontSize="small" />
+            Scan Product
           </button>
         </form>
         <p className="mt-2 text-xs text-gray-500">
@@ -446,6 +503,65 @@ const VoucherCreatePage = () => {
           is entered for each item.
         </p>
       </section>
+      {scannerOpen && (
+        <Suspense fallback={<div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4 text-white">Loading camera scanner…</div>}>
+          <VoucherBarcodeScanner
+            onScan={lookupProductCode}
+            onClose={() => setScannerOpen(false)}
+            paused={Boolean(duplicateCandidates)}
+          />
+        </Suspense>
+      )}
+      {duplicateCandidates && (
+        <div className="fixed inset-0 z-[60] grid place-items-center bg-black/60 p-3 sm:p-6">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="duplicate-product-title"
+            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl sm:p-6"
+          >
+            <h2 id="duplicate-product-title" className="text-lg font-bold text-matte-black">
+              Multiple products match {duplicateCandidates.code}
+            </h2>
+            <p className="mt-1 text-sm text-gray-600">
+              Select the exact in-stock inventory item to add.
+            </p>
+            <div className="mt-4 space-y-2">
+              {duplicateCandidates.products.map((product) => (
+                <button
+                  key={product.id}
+                  type="button"
+                  disabled={!product.eligible}
+                  onClick={() => selectDuplicateCandidate(product)}
+                  className="w-full rounded-xl border p-3 text-left transition enabled:hover:border-gold enabled:hover:bg-amber-50 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:opacity-70"
+                >
+                  <span className="flex items-start justify-between gap-3">
+                    <span className="min-w-0">
+                      <span className="block font-semibold text-matte-black">{product.productCode} · {product.category}</span>
+                      <span className="mt-1 block text-sm text-gray-600">
+                        Gross {Number(product.grossWeight || 0).toFixed(3)} g · Stone {Number(product.stoneWeight || 0).toFixed(3)} g
+                      </span>
+                    </span>
+                    <span className={`shrink-0 rounded-full px-2 py-1 text-xs ${product.eligible ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800"}`}>
+                      {product.eligible ? "In Stock" : product.status}
+                    </span>
+                  </span>
+                  {!product.eligible && (
+                    <span className="mt-2 block text-xs text-red-700">{product.unavailableReason}</span>
+                  )}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setDuplicateCandidates(null)}
+              className="mt-4 w-full rounded-lg border px-4 py-2 font-medium hover:bg-gray-50"
+            >
+              Cancel
+            </button>
+          </section>
+        </div>
+      )}
       <section className="bg-white rounded-xl shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px]">

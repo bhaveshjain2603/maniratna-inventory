@@ -123,36 +123,59 @@ export const createCustomer = async (req, res) => {
 
 export const lookupVoucherProduct = async (req, res) => {
   try {
-    const product = await Product.findOne({
-      productCode: String(req.params.code).trim().toUpperCase(),
-    });
-    if (!product) return res.status(404).json({ message: "Product not found" });
-    if (product.status !== "In Stock")
-      return res.status(409).json({ message: `Product is ${product.status}` });
-    if (bulkCategories.has(product.category))
-      return res
-        .status(400)
-        .json({ message: "Bulk inventory items cannot be added to a voucher" });
-    const gross = Number(product.weight?.gross);
-    const stone = Number(product.weight?.stone || 0);
-    if (
-      !Number.isFinite(gross) ||
-      gross <= 0 ||
-      !Number.isFinite(stone) ||
-      stone < 0 ||
-      (req.query.stoneLess === "true" && stone > gross)
-    ) {
-      return res
-        .status(400)
-        .json({ message: "Product has invalid weight information" });
-    }
-    res.json({
-      product: {
+    const productCode = String(req.params.code).trim().toUpperCase();
+    const matches = await Product.find({ productCode }).sort({ createdAt: 1 });
+    if (!matches.length)
+      return res.status(404).json({ message: "Product not found" });
+
+    const toCandidate = (product) => {
+      const gross = Number(product.weight?.gross);
+      const stone = Number(product.weight?.stone || 0);
+      let unavailableReason = "";
+      if (product.status !== "In Stock") {
+        unavailableReason = `Product is ${product.status}`;
+      } else if (bulkCategories.has(product.category)) {
+        unavailableReason = "Bulk inventory items cannot be added to a voucher";
+      } else if (
+        !Number.isFinite(gross) ||
+        gross <= 0 ||
+        !Number.isFinite(stone) ||
+        stone < 0 ||
+        (req.query.stoneLess === "true" && stone > gross)
+      ) {
+        unavailableReason = "Product has invalid weight information";
+      }
+      return {
         id: product._id,
         productCode: product.productCode,
         category: product.category,
         grossWeight: gross,
         stoneWeight: stone,
+        status: product.status,
+        eligible: !unavailableReason,
+        unavailableReason,
+      };
+    };
+
+    if (matches.length > 1) {
+      return res.json({ products: matches.map(toCandidate) });
+    }
+
+    const candidate = toCandidate(matches[0]);
+    if (!candidate.eligible) {
+      const statusUnavailable = candidate.status !== "In Stock";
+      return res.status(statusUnavailable ? 409 : 400).json({
+        message: candidate.unavailableReason,
+      });
+    }
+
+    res.json({
+      product: {
+        id: candidate.id,
+        productCode: candidate.productCode,
+        category: candidate.category,
+        grossWeight: candidate.grossWeight,
+        stoneWeight: candidate.stoneWeight,
       },
     });
   } catch (error) {
