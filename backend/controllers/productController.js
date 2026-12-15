@@ -106,7 +106,7 @@ export const getProductByBarcode = async (req, res) => {
 
 export const createProduct = async (req, res) => {
   try {
-    const { productCode, category, weight} = req.body;
+    const { productCode, barcode, category, weight} = req.body;
 
     if (!productCode || !category || !weight?.gross) {
       return res.status(400).json({ message: 'Missing required fields' });
@@ -119,6 +119,7 @@ export const createProduct = async (req, res) => {
 
     const product = new Product({
       productCode: productCode.toUpperCase(),
+      barcode: String(barcode || '').trim().toUpperCase(),
       category,
       weight: {
         gross: weight.gross,

@@ -19,11 +19,15 @@ const cameraErrorMessage = (error) => {
 const VoucherBarcodeScanner = ({ onScan, onClose, paused = false }) => {
   const videoRef = useRef(null);
   const onScanRef = useRef(onScan);
+  const ocrCodeRef = useRef("");
   const seenCodesRef = useRef(new Set());
   const scanQueueRef = useRef([]);
   const processingRef = useRef(false);
   const [status, setStatus] = useState("starting");
   const [cameraError, setCameraError] = useState("");
+  const [scanMode, setScanMode] = useState("barcode");
+  const [ocrCode, setOcrCode] = useState("");
+  const [ocrBusy, setOcrBusy] = useState(false);
 
   useEffect(() => {
     onScanRef.current = onScan;
@@ -47,11 +51,9 @@ const VoucherBarcodeScanner = ({ onScan, onClose, paused = false }) => {
       return undefined;
     }
 
-    const hints = new Map([[DecodeHintType.TRY_HARDER, true]]);
-    const reader = new BrowserMultiFormatOneDReader(hints, {
-      delayBetweenScanAttempts: 250,
-      delayBetweenScanSuccess: 700,
-    });
+    let ocrTimer = null;
+    let ocrWorker = null;
+    let recognizing = false;
     const processQueue = async () => {
       if (cancelled || paused || processingRef.current) return;
       const code = scanQueueRef.current.shift();
@@ -79,34 +81,101 @@ const VoucherBarcodeScanner = ({ onScan, onClose, paused = false }) => {
       }
     };
 
-    reader
-      .decodeFromVideoDevice(undefined, video, (result) => {
-        if (cancelled || !result) return;
-        const code = result.getText().trim().toUpperCase();
-        if (!code || seenCodesRef.current.has(code)) return;
-
-        seenCodesRef.current.add(code);
-        scanQueueRef.current.push(code);
-        void processQueue();
-      })
-      .then((scannerControls) => {
-        controls = scannerControls;
-        if (cancelled) {
-          controls.stop();
-          return;
-        }
-        setStatus("Camera ready. Point at a product barcode.");
-        void processQueue();
-      })
-      .catch((error) => {
+    const handleCameraError = (error) => {
         if (cancelled) return;
         setCameraError(cameraErrorMessage(error));
         setStatus("error");
-      });
+    };
+
+    const startCamera = async () => {
+      try {
+        if (scanMode === "barcode") {
+          const hints = new Map([[DecodeHintType.TRY_HARDER, true]]);
+          const reader = new BrowserMultiFormatOneDReader(hints, {
+            delayBetweenScanAttempts: 250,
+            delayBetweenScanSuccess: 700,
+          });
+          controls = await reader.decodeFromVideoDevice(undefined, video, (result) => {
+            if (cancelled || !result) return;
+            const code = result.getText().trim().toUpperCase();
+            if (!code || seenCodesRef.current.has(code)) return;
+            seenCodesRef.current.add(code);
+            scanQueueRef.current.push(code);
+            void processQueue();
+          });
+          if (!cancelled) {
+            setStatus("Camera ready. Point at a product barcode.");
+            void processQueue();
+          }
+          return;
+        }
+
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: { facingMode: { ideal: "environment" } },
+        });
+        if (cancelled) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        video.srcObject = stream;
+        await video.play();
+        setStatus("Loading text recognition…");
+        const { createWorker } = await import("tesseract.js");
+        ocrWorker = await createWorker("eng", 1, {
+          logger: (message) => {
+            if (!cancelled && message.status === "recognizing text") {
+              setOcrBusy(true);
+            }
+          },
+        });
+        await ocrWorker.setParameters({
+          tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
+          tessedit_pageseg_mode: "11",
+        });
+        if (cancelled) return;
+        setStatus("Camera ready. Center the printed Product Code in view.");
+        const canvas = document.createElement("canvas");
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        ocrTimer = window.setInterval(async () => {
+          if (cancelled || !video.videoWidth || !video.videoHeight || !ocrWorker || recognizing) return;
+          recognizing = true;
+          setOcrBusy(true);
+          try {
+            const cropY = Math.floor(video.videoHeight * 0.35);
+            const cropHeight = video.videoHeight - cropY;
+            canvas.width = video.videoWidth * 2;
+            canvas.height = cropHeight * 2;
+            context.filter = "grayscale(1) contrast(1.35)";
+            context.drawImage(video, 0, cropY, video.videoWidth, cropHeight, 0, 0, canvas.width, canvas.height);
+            context.filter = "none";
+            const { data } = await ocrWorker.recognize(canvas);
+            const tokens = (data.text || "").toUpperCase().match(/[A-Z]{2,8}\s*[0-9]{2,8}/g) || [];
+            const detected = tokens.sort((a, b) => b.length - a.length)[0];
+            const normalized = detected?.replace(/\s+/g, "") || "";
+            if (normalized && normalized !== ocrCodeRef.current) {
+              ocrCodeRef.current = normalized;
+              setOcrCode(normalized);
+              setStatus(`Possible product code: ${normalized}. Check it before adding.`);
+            }
+          } catch {
+            if (!cancelled) setStatus("Could not read the text. Move closer and steady the tag.");
+          } finally {
+            recognizing = false;
+            if (!cancelled) setOcrBusy(false);
+          }
+        }, 1200);
+      } catch (error) {
+        handleCameraError(error);
+      }
+    };
+    void startCamera();
 
     return () => {
       cancelled = true;
+      if (ocrTimer) window.clearInterval(ocrTimer);
       controls?.stop();
+      void ocrWorker?.terminate();
       const stream = video?.srcObject;
       if (stream && typeof stream.getTracks === "function") {
         stream.getTracks().forEach((track) => track.stop());
@@ -116,7 +185,25 @@ const VoucherBarcodeScanner = ({ onScan, onClose, paused = false }) => {
         video.srcObject = null;
       }
     };
-  }, [paused]);
+  }, [paused, scanMode]);
+
+  const addRecognizedCode = async () => {
+    const selectedCode = ocrCode;
+    if (!selectedCode) return;
+    ocrCodeRef.current = "";
+    setStatus(`Checking ${selectedCode}…`);
+    try {
+      const result = await onScanRef.current(selectedCode);
+      if (result?.choice) {
+        setStatus(`Choose the matching inventory item for ${selectedCode}.`);
+      } else {
+        setStatus(result?.added ? `${selectedCode} added. Point at the next tag.` : `${selectedCode} checked.`);
+      }
+    } catch {
+      setStatus(`Could not check ${selectedCode}. Try again or use manual entry.`);
+    }
+    setOcrCode("");
+  };
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-3 sm:p-6">
@@ -129,9 +216,9 @@ const VoucherBarcodeScanner = ({ onScan, onClose, paused = false }) => {
         <header className="flex items-center justify-between border-b px-4 py-3 sm:px-5">
           <div>
             <h2 id="voucher-scanner-title" className="font-semibold text-matte-black">
-              Scan product barcode
+              Scan product tag
             </h2>
-            <p className="text-xs text-gray-500">Use the printed Product Code barcode</p>
+            <p className="text-xs text-gray-500">Read the barcode or printed Product Code</p>
           </div>
           <button
             type="button"
@@ -144,6 +231,14 @@ const VoucherBarcodeScanner = ({ onScan, onClose, paused = false }) => {
         </header>
 
         <div className="space-y-3 p-4 sm:p-5">
+          <div className="flex gap-2" role="group" aria-label="Scanning method">
+            <button type="button" onClick={() => { ocrCodeRef.current = ""; setOcrCode(""); setScanMode("barcode"); }} className={`flex-1 rounded-lg border px-3 py-2 text-sm font-medium ${scanMode === "barcode" ? "border-matte-black bg-matte-black text-white" : "border-gray-300"}`}>
+              Barcode
+            </button>
+            <button type="button" onClick={() => { ocrCodeRef.current = ""; setOcrCode(""); setScanMode("ocr"); }} className={`flex-1 rounded-lg border px-3 py-2 text-sm font-medium ${scanMode === "ocr" ? "border-matte-black bg-matte-black text-white" : "border-gray-300"}`}>
+              Printed code (OCR)
+            </button>
+          </div>
           <video
             ref={videoRef}
             autoPlay
@@ -151,6 +246,17 @@ const VoucherBarcodeScanner = ({ onScan, onClose, paused = false }) => {
             playsInline
             className="aspect-video w-full rounded-xl bg-black object-cover"
           />
+          {scanMode === "ocr" && ocrCode && (
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3">
+              <div>
+                <p className="text-xs text-gray-600">Check the recognized code</p>
+                <p className="text-lg font-bold tracking-wide text-matte-black">{ocrCode}</p>
+              </div>
+              <button type="button" onClick={addRecognizedCode} disabled={ocrBusy} className="rounded-lg bg-matte-black px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                Use code
+              </button>
+            </div>
+          )}
           {cameraError ? (
             <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
               {cameraError}

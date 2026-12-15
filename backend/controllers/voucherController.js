@@ -123,8 +123,11 @@ export const createCustomer = async (req, res) => {
 
 export const lookupVoucherProduct = async (req, res) => {
   try {
-    const productCode = String(req.params.code).trim().toUpperCase();
-    const matches = await Product.find({ productCode }).sort({ createdAt: 1 });
+    const scannedValue = String(req.params.code).trim();
+    const productCode = scannedValue.toUpperCase();
+    const matches = await Product.find({
+      $or: [{ productCode }, { barcode: productCode }],
+    }).sort({ createdAt: 1 });
     if (!matches.length)
       return res.status(404).json({ message: "Product not found" });
 

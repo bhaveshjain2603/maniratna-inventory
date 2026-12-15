@@ -8,6 +8,7 @@ const AddProductPage = () => {
   const [entryMode, setEntryMode] = useState(null); // 'manual' or 'barcode'
   const [formData, setFormData] = useState({
     productCode: "",
+    barcode: "",
     category: "",
     weight: { gross: "", stone: "", tag: "" },
     notes: "",
@@ -90,6 +91,7 @@ const AddProductPage = () => {
 
       const response = await api.post("/products", {
         productCode: formData.productCode,
+        barcode: formData.barcode,
         category: formData.category,
         weight: {
           gross: parseFloat(formData.weight.gross),
@@ -149,6 +151,7 @@ const AddProductPage = () => {
     setEntryMode(null);
     setFormData({
       productCode: "",
+      barcode: "",
       category: "",
       weight: { gross: "", stone: "", tag: "" },
       notes: "",
@@ -315,6 +318,23 @@ const AddProductPage = () => {
             className="w-full px-3 md:px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-gold focus:border-transparent text-xs md:text-sm"
             required
           />
+        </div>
+
+        <div>
+          <label className="block text-xs md:text-sm font-medium text-gray-700 mb-1 md:mb-2">
+            Tag Barcode (optional)
+          </label>
+          <input
+            type="text"
+            name="barcode"
+            value={formData.barcode || ""}
+            onChange={handleChange}
+            placeholder="Scan or enter the barcode printed on the tag"
+            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-xs focus:border-transparent focus:ring-2 focus:ring-gold md:px-4 md:text-sm"
+          />
+          <p className="mt-1 text-xs text-gray-500">
+            Use this when the barcode value differs from the printed Product Code.
+          </p>
         </div>
 
         {/* Category */}

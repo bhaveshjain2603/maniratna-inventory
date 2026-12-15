@@ -9,6 +9,12 @@ const productSchema = new mongoose.Schema(
       trim: true,
       uppercase: true,
     },
+    barcode: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      default: '',
+    },
     category: {
       type: String,
       required: [true, 'Please provide a category'],
