@@ -49,12 +49,13 @@ const VoucherHistoryPage = () => {
           Create new voucher
         </Link>
       </div>
-      <section className="grid grid-cols-1 gap-3 rounded-xl bg-white p-3 shadow-sm sm:grid-cols-2 lg:grid-cols-2 lg:p-4 2xl:grid-cols-4">
+      <section className="bg-white rounded-lg shadow p-3 md:p-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2 md:gap-4">
         <input
+          type="text"
           value={filters.search}
           onChange={(e) => update("search", e.target.value)}
           placeholder="Voucher number or customer"
-          className="rounded-lg border p-2.5"
+          className="px-3 md:px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-gold focus:border-transparent text-xs md:text-sm"
         />
         <select
           value={filters.status}
