@@ -690,56 +690,12 @@ export const getVoucherCustomers = async (req, res) => {
       }
     }
 
-    const [customerRecords, voucherGroups] = await Promise.all([
+    const [customerRecords, voucherRecords] = await Promise.all([
       Customer.find().select("name phone").sort({ name: 1 }).lean(),
-      Voucher.aggregate([
-      { $match: filter },
-      { $sort: { voucherDate: -1 } },
-      {
-        $group: {
-          _id: {
-            customer: "$customer",
-            legacyName: {
-              $cond: [
-                { $eq: ["$customer", null] },
-                { $ifNull: ["$customerSnapshot.name", "Customer not specified"] },
-                null,
-              ],
-            },
-          },
-          customerName: {
-            $first: { $ifNull: ["$customerSnapshot.name", "Customer not specified"] },
-          },
-          phone: { $first: "$customerSnapshot.phone" },
-          voucherCount: { $sum: 1 },
-          latestVoucherDate: { $max: "$voucherDate" },
-        },
-      },
-      {
-        $project: {
-          _id: 0,
-          customerId: "$_id.customer",
-          customerName: {
-            $cond: [
-              { $ne: ["$_id.customer", null] },
-              "$customerName",
-              "$_id.legacyName",
-            ],
-          },
-          customerKey: {
-            $cond: [
-              { $ne: ["$_id.customer", null] },
-              { $toString: "$_id.customer" },
-              { $concat: ["legacy:", "$_id.legacyName"] },
-            ],
-          },
-          phone: 1,
-          voucherCount: 1,
-          latestVoucherDate: 1,
-        },
-      },
-      { $sort: { customerName: 1, customerKey: 1 } },
-      ]),
+      Voucher.find(filter)
+        .select("customer customerSnapshot voucherDate")
+        .sort({ voucherDate: -1 })
+        .lean(),
     ]);
 
     const customerMap = new Map(
@@ -752,14 +708,26 @@ export const getVoucherCustomers = async (req, res) => {
         latestVoucherDate: null,
       }]),
     );
-    voucherGroups.forEach((group) => {
-      const existing = customerMap.get(group.customerKey);
+    voucherRecords.forEach((voucher) => {
+      const customerId = voucher.customer ? String(voucher.customer) : null;
+      const customerName = voucher.customerSnapshot?.name || "Customer not specified";
+      const customerKey = customerId || `legacy:${customerName}`;
+      const existing = customerMap.get(customerKey);
       if (existing) {
-        existing.voucherCount += group.voucherCount;
-        existing.latestVoucherDate ||= group.latestVoucherDate;
-        existing.phone ||= group.phone || "";
+        existing.voucherCount += 1;
+        if (!existing.latestVoucherDate || voucher.voucherDate > existing.latestVoucherDate) {
+          existing.latestVoucherDate = voucher.voucherDate;
+        }
+        existing.phone ||= voucher.customerSnapshot?.phone || "";
       } else {
-        customerMap.set(group.customerKey, group);
+        customerMap.set(customerKey, {
+          customerId,
+          customerKey,
+          customerName,
+          phone: voucher.customerSnapshot?.phone || "",
+          voucherCount: 1,
+          latestVoucherDate: voucher.voucherDate,
+        });
       }
     });
 

@@ -15,9 +15,11 @@ const VoucherHistoryPage = () => {
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [data, setData] = useState({ vouchers: [], customers: [], total: 0, pages: 0 });
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   useEffect(() => {
     const timer = setTimeout(() => {
       setLoading(true);
+      setLoadError("");
       api
         .get(selectedCustomer ? "/vouchers" : "/vouchers/customers/history", {
           params: {
@@ -35,7 +37,11 @@ const VoucherHistoryPage = () => {
             pages: response.data.pages || 0,
           }),
         )
-        .catch(() => toast.error("Unable to load voucher history"))
+        .catch((error) => {
+          const message = error.response?.data?.message || error.message || "Unable to load voucher history";
+          setLoadError(message);
+          toast.error(message);
+        })
         .finally(() => setLoading(false));
     }, 200);
     return () => clearTimeout(timer);
@@ -110,6 +116,8 @@ const VoucherHistoryPage = () => {
         <section className="overflow-hidden rounded-xl bg-white shadow-sm">
           {loading ? (
             <p className="p-10 text-center text-sm text-gray-500">Loading customers…</p>
+          ) : loadError ? (
+            <p role="alert" className="p-10 text-center text-sm text-red-700">{loadError}</p>
           ) : data.customers?.length ? (
             <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 xl:grid-cols-3">
               {data.customers.map((customer) => (
@@ -193,6 +201,8 @@ const VoucherHistoryPage = () => {
                     Loading vouchers…
                   </td>
                 </tr>
+              ) : loadError ? (
+                <tr><td colSpan="11" className="p-10 text-center text-red-700">{loadError}</td></tr>
               ) : data.vouchers.length === 0 ? (
                 <tr>
                   <td colSpan="11" className="p-10 text-center text-gray-500">
@@ -265,6 +275,8 @@ const VoucherHistoryPage = () => {
         <div className="divide-y xl:hidden">
           {loading ? (
             <p className="p-8 text-center text-sm text-gray-500">Loading vouchers…</p>
+          ) : loadError ? (
+            <p role="alert" className="p-8 text-center text-sm text-red-700">{loadError}</p>
           ) : data.vouchers.length === 0 ? (
             <p className="p-8 text-center text-sm text-gray-500">No vouchers found</p>
           ) : (
