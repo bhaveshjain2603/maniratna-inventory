@@ -10,36 +10,73 @@ const VoucherHistoryPage = () => {
   const [filters, setFilters] = useState({
     search: "",
     status: "",
-    startDate: "",
-    endDate: "",
   });
   const [page, setPage] = useState(1);
-  const [data, setData] = useState({ vouchers: [], total: 0, pages: 0 });
+  const [selectedCustomer, setSelectedCustomer] = useState(null);
+  const [data, setData] = useState({ vouchers: [], customers: [], total: 0, pages: 0 });
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     const timer = setTimeout(() => {
       setLoading(true);
       api
-        .get("/vouchers", { params: { ...filters, page, limit: 10 } })
-        .then((response) => setData(response.data))
+        .get(selectedCustomer ? "/vouchers" : "/vouchers/customers/history", {
+          params: {
+            ...filters,
+            page,
+            limit: selectedCustomer ? 10 : 12,
+            ...(selectedCustomer ? { customerKey: selectedCustomer.customerKey } : {}),
+          },
+        })
+        .then((response) =>
+          setData({
+            vouchers: response.data.vouchers || [],
+            customers: response.data.customers || [],
+            total: response.data.total || 0,
+            pages: response.data.pages || 0,
+          }),
+        )
         .catch(() => toast.error("Unable to load voucher history"))
         .finally(() => setLoading(false));
     }, 200);
     return () => clearTimeout(timer);
-  }, [filters, page]);
+  }, [filters, page, selectedCustomer]);
   const update = (key, value) => {
     setPage(1);
     setFilters((current) => ({ ...current, [key]: value }));
   };
   const weight = (value, places = 3) =>
     `${Number(value || 0).toFixed(places)} g`;
+  const renderPagination = (label) => (
+    <div className="flex flex-col gap-3 border-t p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
+      <span>
+        {data.total} {label}{data.total === 1 ? "" : "s"}
+      </span>
+      <div className="flex items-center justify-between gap-3 sm:justify-end">
+        <button
+          disabled={page <= 1}
+          onClick={() => setPage((current) => current - 1)}
+          className="rounded border px-3 py-1 disabled:opacity-40"
+        >
+          Previous
+        </button>
+        <span>Page {page} of {Math.max(1, data.pages)}</span>
+        <button
+          disabled={page >= data.pages}
+          onClick={() => setPage((current) => current + 1)}
+          className="rounded border px-3 py-1 disabled:opacity-40"
+        >
+          Next
+        </button>
+      </div>
+    </div>
+  );
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-sm text-gray-500">Sales documentation</p>
           <h1 className="text-2xl md:text-3xl font-bold text-matte-black">
-            Voucher history
+            {selectedCustomer ? `${selectedCustomer.customerName} vouchers` : "Voucher history"}
           </h1>
         </div>
         <Link
@@ -50,7 +87,7 @@ const VoucherHistoryPage = () => {
           Create new voucher
         </Link>
       </div>
-      <section className="bg-white rounded-lg shadow p-3 md:p-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2 md:gap-4">
+      <section className="bg-white rounded-lg shadow p-3 md:p-4 grid grid-cols-1 sm:grid-cols-2 gap-2 md:gap-4">
         <input
           type="text"
           value={filters.search}
@@ -68,25 +105,55 @@ const VoucherHistoryPage = () => {
           <option>Finalized</option>
           <option>Cancelled</option>
         </select>
-        <label className="text-xs text-gray-500">
-          From
-          <input
-            type="date"
-            value={filters.startDate}
-            onChange={(e) => update("startDate", e.target.value)}
-            className="mt-1 block w-full rounded-lg border p-2"
-          />
-        </label>
-        <label className="text-xs text-gray-500">
-          To
-          <input
-            type="date"
-            value={filters.endDate}
-            onChange={(e) => update("endDate", e.target.value)}
-            className="mt-1 block w-full rounded-lg border p-2"
-          />
-        </label>
       </section>
+      {!selectedCustomer ? (
+        <section className="overflow-hidden rounded-xl bg-white shadow-sm">
+          {loading ? (
+            <p className="p-10 text-center text-sm text-gray-500">Loading customers…</p>
+          ) : data.customers?.length ? (
+            <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 xl:grid-cols-3">
+              {data.customers.map((customer) => (
+                <article key={customer.customerKey} className="flex flex-col rounded-xl border border-gray-200 p-4 shadow-sm">
+                  <h2 className="break-words text-lg font-semibold text-matte-black">{customer.customerName}</h2>
+                  {customer.phone && <p className="mt-1 text-sm text-gray-500">{customer.phone}</p>}
+                  <div className="mt-4 flex items-end justify-between gap-3 text-sm">
+                    <div>
+                      <p className="text-xs text-gray-500">Vouchers</p>
+                      <p className="font-semibold">{customer.voucherCount}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-xs text-gray-500">Latest voucher</p>
+                      <p className="font-medium">
+                        {customer.latestVoucherDate
+                          ? new Date(customer.latestVoucherDate).toLocaleDateString("en-IN")
+                          : "—"}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => { setSelectedCustomer(customer); setPage(1); }}
+                    className="mt-4 w-full rounded-lg bg-matte-black px-4 py-2.5 text-sm font-semibold text-white hover:bg-gray-800"
+                  >
+                    View vouchers
+                  </button>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <p className="p-10 text-center text-sm text-gray-500">No customers found</p>
+          )}
+          {renderPagination("customer")}
+        </section>
+      ) : (
+        <>
+          <button
+            type="button"
+            onClick={() => { setSelectedCustomer(null); setPage(1); }}
+            className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium hover:bg-gray-50"
+          >
+            ← All customers
+          </button>
       <section className="overflow-hidden rounded-xl bg-white shadow-sm">
         <div className="hidden overflow-x-auto xl:block">
           <table className="w-full min-w-[950px]">
@@ -280,31 +347,10 @@ const VoucherHistoryPage = () => {
           )}
         </div>
 
-        <div className="flex flex-col gap-3 border-t p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
-          <span>
-            {data.total} voucher{data.total === 1 ? "" : "s"}
-          </span>
-          <div className="flex items-center justify-between gap-3 sm:justify-end">
-            <button
-              disabled={page <= 1}
-              onClick={() => setPage((p) => p - 1)}
-              className="rounded border px-3 py-1 disabled:opacity-40"
-            >
-              Previous
-            </button>
-            <span>
-              Page {page} of {Math.max(1, data.pages)}
-            </span>
-            <button
-              disabled={page >= data.pages}
-              onClick={() => setPage((p) => p + 1)}
-              className="rounded border px-3 py-1 disabled:opacity-40"
-            >
-              Next
-            </button>
-          </div>
-        </div>
+        {renderPagination("voucher")}
       </section>
+        </>
+      )}
     </div>
   );
 };

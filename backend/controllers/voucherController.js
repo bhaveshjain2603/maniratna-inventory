@@ -610,11 +610,21 @@ export const finalizeVoucher = async (req, res) => {
 
 export const getVouchers = async (req, res) => {
   try {
-    const { search = "", status, startDate, endDate } = req.query;
+    const { search = "", status, startDate, endDate, customerKey } = req.query;
     const page = Math.max(1, Number(req.query.page) || 1);
     const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 10));
     const filter = {};
     if (status) filter.status = status;
+    if (customerKey) {
+      if (mongoose.Types.ObjectId.isValid(customerKey)) {
+        filter.customer = customerKey;
+      } else if (customerKey.startsWith("legacy:")) {
+        filter.customer = null;
+        filter["customerSnapshot.name"] = customerKey.slice("legacy:".length);
+      } else {
+        return res.status(400).json({ message: "Invalid customer filter" });
+      }
+    }
     if (search.trim()) {
       const safeSearch = search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       filter.$or = [
@@ -653,6 +663,83 @@ export const getVouchers = async (req, res) => {
     res
       .status(500)
       .json({ message: "Unable to load vouchers", error: error.message });
+  }
+};
+
+export const getVoucherCustomers = async (req, res) => {
+  try {
+    const { search = "", status, startDate, endDate } = req.query;
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const limit = Math.min(48, Math.max(1, Number(req.query.limit) || 12));
+    const filter = {};
+    if (status) filter.status = status;
+    if (search.trim()) {
+      const safeSearch = search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      filter.$or = [
+        { voucherNumber: { $regex: safeSearch, $options: "i" } },
+        { "customerSnapshot.name": { $regex: safeSearch, $options: "i" } },
+      ];
+    }
+    if (startDate || endDate) {
+      filter.voucherDate = {};
+      if (startDate) filter.voucherDate.$gte = new Date(startDate);
+      if (endDate) {
+        const end = new Date(endDate);
+        end.setHours(23, 59, 59, 999);
+        filter.voucherDate.$lte = end;
+      }
+    }
+
+    const [result] = await Voucher.aggregate([
+      { $match: filter },
+      {
+        $group: {
+          _id: {
+            customer: "$customer",
+            name: { $ifNull: ["$customerSnapshot.name", "Customer not specified"] },
+          },
+          phone: { $first: "$customerSnapshot.phone" },
+          voucherCount: { $sum: 1 },
+          latestVoucherDate: { $max: "$voucherDate" },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          customerId: "$_id.customer",
+          customerName: "$_id.name",
+          customerKey: {
+            $cond: [
+              { $ne: ["$_id.customer", null] },
+              { $toString: "$_id.customer" },
+              { $concat: ["legacy:", "$_id.name"] },
+            ],
+          },
+          phone: 1,
+          voucherCount: 1,
+          latestVoucherDate: 1,
+        },
+      },
+      { $sort: { customerName: 1, customerKey: 1 } },
+      {
+        $facet: {
+          customers: [{ $skip: (page - 1) * limit }, { $limit: limit }],
+          metadata: [{ $count: "total" }],
+        },
+      },
+    ]);
+    const total = result?.metadata?.[0]?.total || 0;
+    res.json({
+      customers: result?.customers || [],
+      total,
+      page,
+      pages: Math.ceil(total / limit),
+    });
+  } catch (error) {
+    res.status(500).json({
+      message: "Unable to load voucher customers",
+      error: error.message,
+    });
   }
 };
 
