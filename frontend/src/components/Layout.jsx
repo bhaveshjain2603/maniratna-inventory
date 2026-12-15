@@ -125,8 +125,8 @@ const Layout = () => {
         </div>
       </div>
 
-      <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        <div className="sticky top-0 z-30 flex items-center justify-between border-b border-gray-200 bg-white p-3 shadow-sm sm:p-4">
+      <div ref={contentRef} className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto">
+        <div className="sticky top-0 z-30 flex items-center justify-between border-b border-gray-200 bg-white p-3 shadow-sm sm:p-4 xl:static">
           <div className="flex items-center space-x-2 md:space-x-4 min-w-0">
             {isMobile && (
               <button
@@ -149,7 +149,7 @@ const Layout = () => {
           </div>
         </div>
 
-        <main ref={contentRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-4 lg:p-6">
+        <main className="min-w-0 flex-1 overflow-x-hidden p-3 sm:p-4 lg:p-6">
           <Outlet />
         </main>
       </div>
