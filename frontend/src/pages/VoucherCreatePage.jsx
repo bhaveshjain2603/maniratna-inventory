@@ -435,7 +435,7 @@ const VoucherCreatePage = () => {
             value={code}
             onChange={(e) => setCode(e.target.value)}
             placeholder="Scan or enter product code"
-            className="min-w-0 flex-1 rounded-lg border p-3"
+            className="min-w-0 flex-1 px-3 md:px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-gold focus:border-transparent text-xs md:text-sm"
           />
           <button className="rounded-lg bg-matte-black px-5 font-semibold text-white">
             Add
