@@ -20,13 +20,18 @@ const ReportsPage = () => {
   const [monthlySales, setMonthlySales] = useState([]);
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  const [isCompact, setIsCompact] = useState(() => window.innerWidth < 1280);
 
   useEffect(() => {
     fetchReportData();
     fetchMonthlySales();
   }, [selectedMonth, selectedYear]);
 
-  const isMobile = window.innerWidth < 768;
+  useEffect(() => {
+    const updateViewport = () => setIsCompact(window.innerWidth < 1280);
+    window.addEventListener("resize", updateViewport);
+    return () => window.removeEventListener("resize", updateViewport);
+  }, []);
 
   const fetchMonthlySales = async () => {
     try {
@@ -112,11 +117,11 @@ const ReportsPage = () => {
           📈 Monthly Sales Analytics
         </h2>
 
-        <div className="flex gap-4 mb-4">
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row">
           <select
             value={selectedMonth}
             onChange={(e) => setSelectedMonth(Number(e.target.value))}
-            className="border px-4 py-2 rounded-lg"
+            className="w-full rounded-lg border px-4 py-2 sm:w-auto"
           >
             <option value={1}>JANUARY</option>
             <option value={2}>FEBRUARY</option>
@@ -135,25 +140,25 @@ const ReportsPage = () => {
           <select
             value={selectedYear}
             onChange={(e) => setSelectedYear(Number(e.target.value))}
-            className="border px-4 py-2 rounded-lg"
+            className="w-full rounded-lg border px-4 py-2 sm:w-auto"
           >
             <option value={2026}>2026</option>
           </select>
         </div>
 
-        <ResponsiveContainer width="100%" height={isMobile ? 280 : 400}>
+        <ResponsiveContainer width="100%" height={isCompact ? 300 : 400}>
           <BarChart data={monthlySales}>
             <CartesianGrid strokeDasharray="3 3" />
             <XAxis
               dataKey="day"
-              tick={{ fontSize: isMobile ? 10 : 12 }}
-              angle={isMobile ? -45 : 0}
-              textAnchor={isMobile ? "end" : "middle"}
-              height={isMobile ? 50 : 30}
+              tick={{ fontSize: isCompact ? 10 : 12 }}
+              angle={isCompact ? -45 : 0}
+              textAnchor={isCompact ? "end" : "middle"}
+              height={isCompact ? 50 : 30}
             />
-            <YAxis tick={{ fontSize: isMobile ? 10 : 12 }} />
+            <YAxis tick={{ fontSize: isCompact ? 10 : 12 }} />
             <Tooltip />
-            {!isMobile && <Legend />}
+            {!isCompact && <Legend />}
 
             {categoryKeys.map((category, index) => (
               <Bar
@@ -161,7 +166,7 @@ const ReportsPage = () => {
                 dataKey={category}
                 stackId="a"
                 fill={COLORS[index % COLORS.length]}
-                barSize={isMobile ? 12 : 20}
+                barSize={isCompact ? 12 : 20}
               />
             ))}
           </BarChart>
@@ -197,7 +202,7 @@ const ReportsPage = () => {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6">
         {/* Dead Stock */}
         <div className="bg-white rounded-lg shadow p-4 md:p-6">
-          <h2 className="flex flex-row justify-between text-sm md:text-lg font-bold text-matte-black mb-2 md:mb-4">
+          <h2 className="mb-2 flex flex-col gap-1 text-sm font-bold text-matte-black sm:flex-row sm:items-center sm:justify-between md:mb-4 md:text-lg">
             ⚠️ Dead Stock Report
             <p className="text-sm md:text-lg">
               📊 Total: {deadStock.length} product
@@ -299,7 +304,7 @@ const ReportsPage = () => {
 
         {/* Stock Aging */}
         <div className="bg-white rounded-lg shadow p-4 md:p-6">
-          <h2 className="flex flex-row justify-between text-sm md:text-lg font-bold text-matte-black mb-2 md:mb-4">
+          <h2 className="mb-2 flex flex-col gap-1 text-sm font-bold text-matte-black sm:flex-row sm:items-center sm:justify-between md:mb-4 md:text-lg">
             ⏳ Stock Aging
             {/* <span className="text-xs md:text-sm font-normal text-gray-600 ml-2">
               (Oldest inventory first)

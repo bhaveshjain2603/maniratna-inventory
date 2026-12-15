@@ -59,12 +59,12 @@ const VoucherDetailPage = () => {
           </Link>
           <div>
             <p className="text-sm text-gray-500">Voucher history</p>
-            <h1 className="text-2xl font-bold text-matte-black">
+            <h1 className="break-all text-xl font-bold text-matte-black sm:text-2xl">
               {voucher.voucherNumber}
             </h1>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {voucher.status === "Draft" ? (
             <Link
               to={`/vouchers/${voucher._id}/edit`}
@@ -133,7 +133,7 @@ const VoucherDetailPage = () => {
           </div>
         )}
       </section>
-      <section className="overflow-x-auto rounded-xl bg-white shadow-sm">
+      <section className="hidden overflow-x-auto rounded-xl bg-white shadow-sm xl:block">
         <table className="w-full min-w-[700px]">
           <thead className="bg-matte-black text-left text-xs text-white">
             <tr>
@@ -177,7 +177,27 @@ const VoucherDetailPage = () => {
           </tbody>
         </table>
       </section>
-      <section className="grid grid-cols-2 md:grid-cols-3 gap-3">
+      <section className="space-y-3 xl:hidden">
+        {voucher.items.map((item, index) => (
+          <article key={item.productCode} className="rounded-xl bg-white p-4 shadow-sm">
+            <div className="mb-3 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs text-gray-500">Product {index + 1}</p>
+                <p className="break-all font-semibold text-matte-black">{item.productCode}</p>
+              </div>
+              <p className="shrink-0 font-semibold">{Number(item.fineWeight).toFixed(3)} g fine</p>
+            </div>
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm sm:grid-cols-3">
+              <div><dt className="text-xs text-gray-500">Gross weight</dt><dd>{Number(item.grossWeight).toFixed(3)} g</dd></div>
+              {stoneLess && <div><dt className="text-xs text-gray-500">Stone weight</dt><dd>{Number(item.stoneWeight || 0).toFixed(3)} g</dd></div>}
+              <div><dt className="text-xs text-gray-500">Net weight</dt><dd>{Number(item.netWeight).toFixed(3)} g</dd></div>
+              <div><dt className="text-xs text-gray-500">Percentage</dt><dd>{Number(item.percentage).toFixed(2)}%</dd></div>
+              {stoneLess && <div><dt className="text-xs text-gray-500">Stone amount</dt><dd>₹{Number(item.stoneAmount || 0).toFixed(2)}</dd></div>}
+            </dl>
+          </article>
+        ))}
+      </section>
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {[
           ["Total Products", totals.totalProducts],
           [

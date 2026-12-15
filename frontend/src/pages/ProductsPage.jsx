@@ -303,7 +303,7 @@ const ProductsPage = () => {
       </div>
 
       {/* Products Table - Desktop View */}
-      <div className="bg-white rounded-lg shadow overflow-hidden hidden md:block">
+      <div className="hidden overflow-hidden rounded-lg bg-white shadow xl:block">
         {loading ? (
           <div className="p-8 text-center text-sm md:text-base">
             Loading products...
@@ -400,7 +400,7 @@ const ProductsPage = () => {
       </div>
 
       {/* Products Cards - Mobile View */}
-      <div className="grid grid-cols-1 gap-3 md:hidden">
+      <div className="grid grid-cols-1 gap-3 xl:hidden sm:grid-cols-2 2xl:grid-cols-3">
         {loading ? (
           <div className="p-8 text-center text-sm">Loading products...</div>
         ) : products.length === 0 ? (

@@ -52,7 +52,7 @@ const TransactionsPage = () => {
       <h1 className="text-lg md:text-2xl lg:text-3xl font-bold text-matte-black">🔄 Transactions</h1>
 
       {/* Filters */}
-      <div className="bg-white rounded-lg shadow p-3 md:p-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 md:gap-4">
+      <div className="grid grid-cols-1 gap-3 rounded-lg bg-white p-3 shadow sm:grid-cols-2 lg:grid-cols-3 lg:p-4">
         <div>
           <label className="block text-xs md:text-sm font-medium text-gray-700 mb-1 md:mb-2">
             Status Type
@@ -105,7 +105,7 @@ const TransactionsPage = () => {
       </p>
 
       {/* Transactions Table - Desktop */}
-      <div className="bg-white rounded-lg shadow overflow-hidden hidden md:block">
+      <div className="hidden overflow-hidden rounded-lg bg-white shadow xl:block">
         {loading ? (
           <div className="p-8 text-center text-sm md:text-base">Loading transactions...</div>
         ) : transactions.length === 0 ? (
@@ -182,7 +182,7 @@ const TransactionsPage = () => {
       </div>
 
       {/* Transactions Cards - Mobile */}
-      <div className="grid grid-cols-1 gap-3 md:hidden">
+      <div className="grid grid-cols-1 gap-3 xl:hidden sm:grid-cols-2 2xl:grid-cols-3">
         {loading ? (
           <div className="p-8 text-center text-sm">Loading transactions...</div>
         ) : transactions.length === 0 ? (

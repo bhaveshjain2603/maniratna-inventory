@@ -49,7 +49,7 @@ const VoucherHistoryPage = () => {
           Create new voucher
         </Link>
       </div>
-      <section className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 rounded-xl bg-white p-4 shadow-sm">
+      <section className="grid grid-cols-1 gap-3 rounded-xl bg-white p-3 shadow-sm sm:grid-cols-2 lg:grid-cols-2 lg:p-4 2xl:grid-cols-4">
         <input
           value={filters.search}
           onChange={(e) => update("search", e.target.value)}
@@ -86,7 +86,7 @@ const VoucherHistoryPage = () => {
         </label>
       </section>
       <section className="overflow-hidden rounded-xl bg-white shadow-sm">
-        <div className="hidden overflow-x-auto md:block">
+        <div className="hidden overflow-x-auto xl:block">
           <table className="w-full min-w-[950px]">
             <thead className="bg-matte-black text-left text-xs text-white">
               <tr>
@@ -185,7 +185,7 @@ const VoucherHistoryPage = () => {
           </table>
         </div>
 
-        <div className="divide-y md:hidden">
+        <div className="divide-y xl:hidden">
           {loading ? (
             <p className="p-8 text-center text-sm text-gray-500">Loading vouchers…</p>
           ) : data.vouchers.length === 0 ? (

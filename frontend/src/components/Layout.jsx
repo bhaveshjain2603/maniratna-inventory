@@ -48,18 +48,18 @@ const Layout = () => {
   ];
 
   return (
-    <div className="flex h-screen bg-off-white">
-      {window.innerWidth < 768 && sidebarOpen && (
+    <div className="flex min-h-screen min-h-[100dvh] w-full overflow-x-hidden bg-off-white">
+      {isMobile && sidebarOpen && (
         <div
-          className="fixed inset-0 bg-black/20 z-40"
+          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[1px]"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
       <div
-        className={`fixed md:relative z-50 md:z-auto top-0 left-0 h-screen ${
-          sidebarOpen ? 'w-56' : 'w-0 lg:w-20'
-        } bg-matte-black text-white transition-all duration-300 flex flex-col overflow-y-auto`}
+        className={`fixed inset-y-0 left-0 z-50 flex h-screen h-[100dvh] w-56 flex-col overflow-y-auto bg-matte-black text-white shadow-xl transition-transform duration-300 lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:h-[100dvh] lg:shrink-0 lg:translate-x-0 lg:shadow-none ${
+          sidebarOpen || !isMobile ? 'translate-x-0' : '-translate-x-full'
+        }`}
       >
         <div className="p-3 md:p-4 border-b border-gray-700 flex items-center justify-between flex-shrink-0">
           {sidebarOpen && (
@@ -119,8 +119,8 @@ const Layout = () => {
 
       </div>
 
-      <div className="flex-1 flex flex-col overflow-hidden w-full">
-        <div className="bg-white border-b border-gray-200 p-3 md:p-4 flex items-center justify-between shadow-sm sticky top-0 z-30">
+      <div className="flex min-h-screen min-h-[100dvh] min-w-0 flex-1 flex-col">
+        <div className="sticky top-0 z-30 flex items-center justify-between border-b border-gray-200 bg-white p-3 shadow-sm sm:p-4">
           <div className="flex items-center space-x-2 md:space-x-4 min-w-0">
             {isMobile && (
               <button
@@ -134,7 +134,7 @@ const Layout = () => {
               MANIRATNA JEWELS
             </h1>
           </div>
-          <div className="text-xs md:text-sm text-gray-600 whitespace-nowrap ml-2">
+          <div className="ml-2 whitespace-nowrap text-[11px] text-gray-600 sm:text-sm">
             {new Date().toLocaleDateString('en-US', {
               weekday: 'short',
               month: 'long',
@@ -143,9 +143,9 @@ const Layout = () => {
           </div>
         </div>
 
-        <div className="flex-1 overflow-auto p-3 md:p-6">
+        <main className="min-w-0 flex-1 overflow-x-hidden p-3 sm:p-4 lg:p-6">
           <Outlet />
-        </div>
+        </main>
       </div>
     </div>
   );

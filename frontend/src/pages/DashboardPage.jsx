@@ -47,7 +47,7 @@ const DashboardPage = () => {
       </div>
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 md:gap-4">
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-4 2xl:grid-cols-4">
         {/* Total Products */}
         <div className="bg-white rounded-lg shadow p-3 md:p-6">
           <div className="flex items-center justify-between gap-2">
