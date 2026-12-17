@@ -1,43 +1,255 @@
-import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import toast from 'react-hot-toast';
-import { Add, PictureAsPdf, Visibility } from '@mui/icons-material';
-import api from '../utils/api';
-import { exportFactoryVoucherPdf } from '../utils/factoryVoucherPdf';
+import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import toast from "react-hot-toast";
+import { Add, PictureAsPdf, Visibility } from "@mui/icons-material";
+import api from "../utils/api";
+import { exportFactoryVoucherPdf } from "../utils/factoryVoucherPdf";
 
 const weight = (value) => `${Number(value || 0).toFixed(3)} g`;
 
 const FactoryVoucherHistoryPage = () => {
-  const [filters, setFilters] = useState({ search: '', status: '', factoryId: '', startDate: '', endDate: '' });
-  const [factories, setFactories] = useState([]);
+  const [filters, setFilters] = useState({ search: "", status: "" });
   const [stats, setStats] = useState(null);
   const [data, setData] = useState({ vouchers: [], total: 0, pages: 0 });
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
-  const update = (key, value) => { setPage(1); setFilters((current) => ({ ...current, [key]: value })); };
+  const update = (key, value) => {
+    setPage(1);
+    setFilters((current) => ({ ...current, [key]: value }));
+  };
 
   useEffect(() => {
-    api.get('/factory-vouchers/factories').then((response) => setFactories(response.data.factories || [])).catch(() => {});
-    api.get('/factory-vouchers/stats').then((response) => setStats(response.data)).catch(() => {});
+    api
+      .get("/factory-vouchers/stats")
+      .then((response) => setStats(response.data))
+      .catch(() => {});
   }, []);
   useEffect(() => {
     const timer = setTimeout(() => {
       setLoading(true);
-      api.get('/factory-vouchers', { params: { ...filters, page, limit: 10 } })
+      api
+        .get("/factory-vouchers", { params: { ...filters, page, limit: 10 } })
         .then((response) => setData(response.data))
-        .catch((error) => toast.error(error.response?.data?.message || 'Unable to load factory voucher history'))
+        .catch((error) =>
+          toast.error(
+            error.response?.data?.message ||
+              "Unable to load factory voucher history",
+          ),
+        )
         .finally(() => setLoading(false));
     }, 200);
     return () => clearTimeout(timer);
   }, [filters, page]);
 
-  return <div className="space-y-5">
-    <header className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-sm text-gray-500">Factory returns</p><h1 className="text-2xl font-bold text-matte-black md:text-3xl">Factory voucher history</h1></div><Link to="/factory/new" className="rounded-lg bg-matte-black px-4 py-2.5 font-semibold text-white"><Add className="mr-1"/>Create factory voucher</Link></header>
-    {stats && <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">{[['Total vouchers', stats.totalVouchers], ['Draft vouchers', stats.draftVouchers], ['Finalized vouchers', stats.finalizedVouchers], ['Products returned', stats.totalProductsReturned], ['Gross returned', weight(stats.totalGrossWeightReturned)], ['Net returned', weight(stats.totalNetWeightReturned)]].map(([label, value]) => <div key={label} className="rounded-xl bg-white p-4 shadow-sm"><p className="text-xs text-gray-500">{label}</p><p className="mt-1 font-bold">{value}</p></div>)}</section>}
-    {stats?.recentVouchers?.length > 0 && <section className="rounded-xl bg-white p-4 shadow-sm"><h2 className="mb-3 font-semibold">Recent factory vouchers</h2><div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">{stats.recentVouchers.map((voucher) => <Link key={voucher._id} to={voucher.status === 'Draft' ? `/factory/${voucher._id}/edit` : `/factory/${voucher._id}`} className="rounded-lg border p-3 hover:bg-gray-50"><p className="font-semibold text-amber-800">{voucher.factoryVoucherNumber}</p><p className="mt-1 text-xs text-gray-500">{voucher.factorySnapshot?.name || 'Factory'} · {voucher.status}</p></Link>)}</div></section>}
-    <section className="grid grid-cols-1 gap-2 rounded-lg bg-white p-3 shadow sm:grid-cols-2 xl:grid-cols-5"><input value={filters.search} onChange={(event) => update('search', event.target.value)} placeholder="Voucher number or product code" className="rounded-lg border p-2.5"/><select value={filters.factoryId} onChange={(event) => update('factoryId', event.target.value)} className="rounded-lg border p-2.5"><option value="">All factories</option>{factories.map((factory) => <option key={factory._id} value={factory._id}>{factory.name}</option>)}</select><select value={filters.status} onChange={(event) => update('status', event.target.value)} className="rounded-lg border p-2.5"><option value="">All statuses</option><option>Draft</option><option>Finalized</option></select><label className="text-xs text-gray-500">From<input type="date" value={filters.startDate} onChange={(event) => update('startDate', event.target.value)} className="mt-1 block w-full rounded-lg border p-2"/></label><label className="text-xs text-gray-500">To<input type="date" value={filters.endDate} onChange={(event) => update('endDate', event.target.value)} className="mt-1 block w-full rounded-lg border p-2"/></label></section>
-    <section className="overflow-hidden rounded-xl bg-white shadow-sm"><div className="overflow-x-auto"><table className="w-full min-w-[850px]"><thead className="bg-matte-black text-left text-xs text-white"><tr>{['Factory Voucher', 'Date', 'Factory', 'Products', 'Gross', 'Net', 'Status', 'Created', 'Actions'].map((heading) => <th key={heading} className="p-3">{heading}</th>)}</tr></thead><tbody className="divide-y">{loading ? <tr><td colSpan={9} className="p-10 text-center">Loading factory vouchers…</td></tr> : !data.vouchers.length ? <tr><td colSpan={9} className="p-10 text-center text-gray-500">No factory vouchers found</td></tr> : data.vouchers.map((voucher) => <tr key={voucher._id} className="text-sm hover:bg-gray-50"><td className="p-3 font-semibold text-amber-800">{voucher.factoryVoucherNumber}</td><td className="p-3">{new Date(voucher.voucherDate).toLocaleDateString('en-IN')}</td><td className="p-3">{voucher.factorySnapshot?.name || '—'}</td><td className="p-3">{voucher.totals?.totalProducts || 0}</td><td className="p-3">{weight(voucher.totals?.totalGrossWeight)}</td><td className="p-3">{weight(voucher.totals?.totalNetWeight)}</td><td className="p-3"><span className={`rounded-full px-2 py-1 text-xs ${voucher.status === 'Draft' ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800'}`}>{voucher.status}</span></td><td className="p-3">{new Date(voucher.createdAt).toLocaleDateString('en-IN')}</td><td className="p-3"><div className="flex gap-1"><Link title={voucher.status === 'Draft' ? 'Edit draft' : 'View details'} to={voucher.status === 'Draft' ? `/factory/${voucher._id}/edit` : `/factory/${voucher._id}`} className="rounded p-2 hover:bg-gray-100"><Visibility fontSize="small"/></Link>{voucher.status === 'Finalized' && <button title="Export PDF" onClick={() => !exportFactoryVoucherPdf(voucher) && toast.error('Allow pop-ups to print the voucher')} className="rounded p-2 hover:bg-gray-100"><PictureAsPdf fontSize="small"/></button>}</div></td></tr>)}</tbody></table></div><div className="flex flex-col gap-3 border-t p-4 text-sm sm:flex-row sm:items-center sm:justify-between"><span>{data.total} voucher{data.total === 1 ? '' : 's'}</span><div className="flex items-center justify-between gap-3"><button disabled={page <= 1} onClick={() => setPage((current) => current - 1)} className="rounded border px-3 py-1 disabled:opacity-40">Previous</button><span>Page {page} of {Math.max(1, data.pages)}</span><button disabled={page >= data.pages} onClick={() => setPage((current) => current + 1)} className="rounded border px-3 py-1 disabled:opacity-40">Next</button></div></div></section>
-  </div>;
+  return (
+    <div className="space-y-5">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-sm text-gray-500">Factory returns</p>
+          <h1 className="text-2xl font-bold text-matte-black md:text-3xl">
+            Factory voucher history
+          </h1>
+        </div>
+        <Link
+          to="/factory/new"
+          className="rounded-lg bg-matte-black px-4 py-2.5 font-semibold text-white"
+        >
+          <Add className="mr-1" />
+          Create factory voucher
+        </Link>
+      </header>
+      {stats && (
+        <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+          {[
+            ["Total vouchers", stats.totalVouchers],
+            ["Draft vouchers", stats.draftVouchers],
+            ["Finalized vouchers", stats.finalizedVouchers],
+            ["Products returned", stats.totalProductsReturned],
+            ["Gross returned", weight(stats.totalGrossWeightReturned)],
+            ["Net returned", weight(stats.totalNetWeightReturned)],
+          ].map(([label, value]) => (
+            <div key={label} className="rounded-xl bg-white p-4 shadow-sm">
+              <p className="text-xs text-gray-500">{label}</p>
+              <p className="mt-1 font-bold">{value}</p>
+            </div>
+          ))}
+        </section>
+      )}
+      {stats?.recentVouchers?.length > 0 && (
+        <section className="rounded-xl bg-white p-4 shadow-sm">
+          <h2 className="mb-3 font-semibold">Recent factory vouchers</h2>
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+            {stats.recentVouchers.map((voucher) => (
+              <Link
+                key={voucher._id}
+                to={
+                  voucher.status === "Draft"
+                    ? `/factory/${voucher._id}/edit`
+                    : `/factory/${voucher._id}`
+                }
+                className="rounded-lg border p-3 hover:bg-gray-50"
+              >
+                <p className="font-semibold text-amber-800">
+                  {voucher.factoryVoucherNumber}
+                </p>
+                <p className="mt-1 text-xs text-gray-500">
+                  {voucher.factorySnapshot?.name || "Factory"} ·{" "}
+                  {voucher.status}
+                </p>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+      <section className="grid grid-cols-1 gap-2 rounded-lg bg-white p-3 shadow sm:grid-cols-2">
+        <input
+          value={filters.search}
+          onChange={(event) => update("search", event.target.value)}
+          placeholder="Voucher number"
+          className="rounded-lg border p-2.5"
+        />
+        <select
+          value={filters.status}
+          onChange={(event) => update("status", event.target.value)}
+          className="rounded-lg border p-2.5"
+        >
+          <option value="">All statuses</option>
+          <option>Draft</option>
+          <option>Finalized</option>
+        </select>
+      </section>
+      <section className="overflow-hidden rounded-xl bg-white shadow-sm">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[850px]">
+            <thead className="bg-matte-black text-left text-xs text-white">
+              <tr>
+                {[
+                  "Factory Voucher",
+                  "Date",
+                  "Factory",
+                  "Products",
+                  "Gross",
+                  "Net",
+                  "Status",
+                  "Created",
+                  "Actions",
+                ].map((heading) => (
+                  <th key={heading} className="p-3">
+                    {heading}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {loading ? (
+                <tr>
+                  <td colSpan={9} className="p-10 text-center">
+                    Loading factory vouchers…
+                  </td>
+                </tr>
+              ) : !data.vouchers.length ? (
+                <tr>
+                  <td colSpan={9} className="p-10 text-center text-gray-500">
+                    No factory vouchers found
+                  </td>
+                </tr>
+              ) : (
+                data.vouchers.map((voucher) => (
+                  <tr key={voucher._id} className="text-sm hover:bg-gray-50">
+                    <td className="p-3 font-semibold text-amber-800">
+                      {voucher.factoryVoucherNumber}
+                    </td>
+                    <td className="p-3">
+                      {new Date(voucher.voucherDate).toLocaleDateString(
+                        "en-IN",
+                      )}
+                    </td>
+                    <td className="p-3">
+                      {voucher.factorySnapshot?.name || "—"}
+                    </td>
+                    <td className="p-3">
+                      {voucher.totals?.totalProducts || 0}
+                    </td>
+                    <td className="p-3">
+                      {weight(voucher.totals?.totalGrossWeight)}
+                    </td>
+                    <td className="p-3">
+                      {weight(voucher.totals?.totalNetWeight)}
+                    </td>
+                    <td className="p-3">
+                      <span
+                        className={`rounded-full px-2 py-1 text-xs ${voucher.status === "Draft" ? "bg-amber-100 text-amber-800" : "bg-green-100 text-green-800"}`}
+                      >
+                        {voucher.status}
+                      </span>
+                    </td>
+                    <td className="p-3">
+                      {new Date(voucher.createdAt).toLocaleDateString("en-IN")}
+                    </td>
+                    <td className="p-3">
+                      <div className="flex gap-1">
+                        <Link
+                          title={
+                            voucher.status === "Draft"
+                              ? "Edit draft"
+                              : "View details"
+                          }
+                          to={
+                            voucher.status === "Draft"
+                              ? `/factory/${voucher._id}/edit`
+                              : `/factory/${voucher._id}`
+                          }
+                          className="rounded p-2 hover:bg-gray-100"
+                        >
+                          <Visibility fontSize="small" />
+                        </Link>
+                        {voucher.status === "Finalized" && (
+                          <button
+                            title="Export PDF"
+                            onClick={() =>
+                              !exportFactoryVoucherPdf(voucher) &&
+                              toast.error("Allow pop-ups to print the voucher")
+                            }
+                            className="rounded p-2 hover:bg-gray-100"
+                          >
+                            <PictureAsPdf fontSize="small" />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+        <div className="flex flex-col gap-3 border-t p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
+          <span>
+            {data.total} voucher{data.total === 1 ? "" : "s"}
+          </span>
+          <div className="flex items-center justify-between gap-3">
+            <button
+              disabled={page <= 1}
+              onClick={() => setPage((current) => current - 1)}
+              className="rounded border px-3 py-1 disabled:opacity-40"
+            >
+              Previous
+            </button>
+            <span>
+              Page {page} of {Math.max(1, data.pages)}
+            </span>
+            <button
+              disabled={page >= data.pages}
+              onClick={() => setPage((current) => current + 1)}
+              className="rounded border px-3 py-1 disabled:opacity-40"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
 };
 
 export default FactoryVoucherHistoryPage;
