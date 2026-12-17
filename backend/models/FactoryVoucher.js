@@ -7,6 +7,10 @@ const factoryVoucherItemSchema = new mongoose.Schema({
   grossWeight: { type: Number, required: true },
   stoneWeight: { type: Number, default: null },
   netWeight: { type: Number, default: null },
+  percentage: { type: Number, min: 0, max: 100, default: null },
+  fineWeight: { type: Number, default: 0 },
+  stoneRate: { type: Number, default: null },
+  stoneAmount: { type: Number, default: null },
 }, { _id: false });
 
 const factoryVoucherSchema = new mongoose.Schema({
@@ -21,6 +25,8 @@ const factoryVoucherSchema = new mongoose.Schema({
     totalGrossWeight: Number,
     totalStoneWeight: Number,
     totalNetWeight: Number,
+    totalFineWeight: Number,
+    totalStoneAmount: Number,
   },
   status: { type: String, enum: ['Draft', 'Finalized'], default: 'Draft', index: true },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

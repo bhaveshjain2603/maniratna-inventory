@@ -5,6 +5,7 @@ import FactoryVoucherCounter from '../models/FactoryVoucherCounter.js';
 import Product from '../models/Product.js';
 import Transaction from '../models/Transaction.js';
 import Voucher from '../models/Voucher.js';
+import { fineWeightFromUnits, fineWeightUnits } from '../utils/fineWeight.js';
 
 const round = (value) => Number(Number(value || 0).toFixed(3));
 const currentUserId = (req) => mongoose.Types.ObjectId.isValid(req.user?.id) ? req.user.id : undefined;
@@ -77,7 +78,7 @@ export const lookupFactoryProduct = async (req, res) => {
   }
 };
 
-const prepareItems = async (items = [], session, excludeDraftId = null, stoneLess = true) => {
+const prepareItems = async (items = [], session, excludeDraftId = null, stoneLess = true, requirePercentages = false) => {
   if (!Array.isArray(items) || !items.length) throw new Error('Add at least one product');
   const ids = items.map((item) => String(item.productId || ''));
   if (ids.some((id) => !mongoose.Types.ObjectId.isValid(id)) || new Set(ids).size !== ids.length) {
@@ -93,22 +94,34 @@ const prepareItems = async (items = [], session, excludeDraftId = null, stoneLes
   ]);
   if (factoryDraft || salesDraft) throw new Error('A product is already included in another draft voucher');
   const byId = new Map(products.map((product) => [String(product._id), product]));
-  const savedItems = items.map(({ productId }) => {
+  const savedItems = items.map((input) => {
+    const { productId } = input;
     const product = byId.get(String(productId));
     if (!product || product.status !== 'In Stock') throw new Error(`${product?.productCode || 'Product'} is no longer available`);
     const gross = Number(product.weight?.gross);
     const stone = Number(product.weight?.stone || 0);
     const net = Number(product.weight?.net);
+    const percentage = input.percentage == null || input.percentage === '' ? null : Number(input.percentage);
+    const stoneRate = stoneLess ? (input.stoneRate == null || input.stoneRate === '' ? 1000 : Number(input.stoneRate)) : null;
     if (![gross, stone, net].every(Number.isFinite) || gross <= 0 || stone < 0 || net < 0) {
       throw new Error(`Invalid weight details for ${product.productCode}`);
     }
+    if (requirePercentages && (percentage == null || !Number.isFinite(percentage) || percentage < 0 || percentage > 100)) throw new Error(`Enter a percentage from 0 to 100 for ${product.productCode}`);
+    if (percentage != null && (!Number.isFinite(percentage) || percentage < 0 || percentage > 100)) throw new Error(`Invalid percentage for ${product.productCode}`);
+    if (stoneLess && (!Number.isFinite(stoneRate) || stoneRate < 0)) throw new Error(`Invalid stone rate for ${product.productCode}`);
+    const effectiveNet = stoneLess ? net : gross;
+    const fineWeight = percentage == null ? 0 : fineWeightFromUnits(fineWeightUnits(round(effectiveNet), percentage));
     return {
       product: product._id,
       productCode: product.productCode,
       category: product.category,
       grossWeight: round(gross),
       stoneWeight: round(stone),
-      netWeight: round(stoneLess ? net : gross),
+      netWeight: round(effectiveNet),
+      percentage,
+      fineWeight,
+      stoneRate,
+      stoneAmount: stoneLess ? round(stone * stoneRate, 2) : null,
     };
   }).sort((a, b) => Number(a.stoneWeight > 0) - Number(b.stoneWeight > 0));
   const totals = savedItems.reduce((sum, item) => ({
@@ -116,7 +129,9 @@ const prepareItems = async (items = [], session, excludeDraftId = null, stoneLes
     totalGrossWeight: round(sum.totalGrossWeight + item.grossWeight),
     totalStoneWeight: round(sum.totalStoneWeight + (stoneLess ? item.stoneWeight : 0)),
     totalNetWeight: round(sum.totalNetWeight + item.netWeight),
-  }), { totalProducts: 0, totalGrossWeight: 0, totalStoneWeight: 0, totalNetWeight: 0 });
+    totalFineWeight: round(sum.totalFineWeight + item.fineWeight),
+    totalStoneAmount: round(sum.totalStoneAmount + (item.stoneAmount || 0), 2),
+  }), { totalProducts: 0, totalGrossWeight: 0, totalStoneWeight: 0, totalNetWeight: 0, totalFineWeight: 0, totalStoneAmount: 0 });
   return { savedItems, totals, byId };
 };
 
@@ -198,7 +213,7 @@ export const finalizeFactoryVoucher = async (req, res) => {
       if (!draft) throw new Error('Factory voucher draft not found or already finalized');
       if (draft.createdBy && String(draft.createdBy) !== String(req.user.id)) throw new Error('You cannot finalize this draft');
       const stoneLess = draft.stoneLess !== false;
-      const { savedItems, totals, byId } = await prepareItems(draft.items.map((item) => ({ productId: item.product })), session, draft._id, stoneLess);
+      const { savedItems, totals, byId } = await prepareItems(draft.items.map((item) => ({ productId: item.product, percentage: item.percentage, stoneRate: item.stoneRate })), session, draft._id, stoneLess, true);
       draft.items = savedItems;
       draft.totals = totals;
       draft.status = 'Finalized';

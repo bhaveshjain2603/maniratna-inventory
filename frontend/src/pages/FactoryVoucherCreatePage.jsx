@@ -3,6 +3,10 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { ArrowBack, DeleteOutline, PersonAddAlt1 } from '@mui/icons-material';
 import api from '../utils/api';
+import { fineWeightFromUnits, fineWeightUnits } from '../utils/fineWeight';
+
+const num = (value) => Number(value || 0);
+const round = (value, digits = 3) => Number(Number(value).toFixed(digits));
 
 const dateToday = () => {
   const date = new Date();
@@ -53,6 +57,8 @@ const FactoryVoucherCreatePage = () => {
         grossWeight: Number(item.grossWeight),
         stoneWeight: Number(item.stoneWeight || 0),
         netWeight: item.netWeight == null ? null : Number(item.netWeight),
+        percentage: item.percentage == null ? '' : String(item.percentage),
+        stoneRate: item.stoneRate == null ? '1000' : String(item.stoneRate),
         status: 'In Stock',
       })));
     }).catch((error) => {
@@ -64,14 +70,20 @@ const FactoryVoucherCreatePage = () => {
 
   const factory = factories.find((entry) => entry._id === factoryId);
   const orderedItems = useMemo(() => [...items].sort((a, b) => Number(a.stoneWeight > 0) - Number(b.stoneWeight > 0)), [items]);
-  const totals = useMemo(() => items.reduce((sum, item) => ({
-    products: sum.products + 1,
-    gross: Number((sum.gross + item.grossWeight).toFixed(3)),
-    plainGross: Number((sum.plainGross + (item.stoneWeight > 0 ? 0 : item.grossWeight)).toFixed(3)),
-    stoneGross: Number((sum.stoneGross + (item.stoneWeight > 0 ? item.grossWeight : 0)).toFixed(3)),
-    stone: Number((sum.stone + item.stoneWeight).toFixed(3)),
-    net: item.netWeight == null ? null : Number(((sum.net || 0) + (stoneLess ? item.netWeight : item.grossWeight)).toFixed(3)),
-  }), { products: 0, gross: 0, plainGross: 0, stoneGross: 0, stone: 0, net: 0 }), [items, stoneLess]);
+  const totals = useMemo(() => items.reduce((sum, item) => {
+    const net = stoneLess ? item.netWeight : item.grossWeight;
+    const fine = item.percentage === '' ? 0 : fineWeightFromUnits(fineWeightUnits(round(net), num(item.percentage)));
+    return {
+      products: sum.products + 1,
+      gross: round(sum.gross + item.grossWeight),
+      plainGross: round(sum.plainGross + (item.stoneWeight > 0 ? 0 : item.grossWeight)),
+      stoneGross: round(sum.stoneGross + (item.stoneWeight > 0 ? item.grossWeight : 0)),
+      stone: round(sum.stone + (stoneLess ? item.stoneWeight : 0)),
+      net: round(sum.net + net),
+      fine: round(sum.fine + fine),
+      amount: round(sum.amount + (stoneLess ? item.stoneWeight * num(item.stoneRate) : 0), 2),
+    };
+  }, { products: 0, gross: 0, plainGross: 0, stoneGross: 0, stone: 0, net: 0, fine: 0, amount: 0 }), [items, stoneLess]);
 
   const saveFactory = async (event) => {
     event.preventDefault();
@@ -107,10 +119,12 @@ const FactoryVoucherCreatePage = () => {
       setItems((current) => [...current, {
         productId: String(data.product.id),
         ...data.product,
+        percentage: '',
+        stoneRate: '1000',
         status: data.product.status || 'In Stock',
       }]);
       setCode('');
-      toast.success(`${data.product.productCode} added`);
+      toast.success(`${data.product.productCode} added to voucher`);
     } catch (error) {
       toast.error(error.response?.data?.message || 'Product not found');
     }
@@ -120,7 +134,7 @@ const FactoryVoucherCreatePage = () => {
     factoryId,
     voucherDate,
     stoneLess,
-    items: items.map((item) => ({ productId: item.productId })),
+    items: items.map((item) => ({ productId: item.productId, percentage: item.percentage === '' ? null : num(item.percentage), stoneRate: stoneLess ? num(item.stoneRate) : null })),
   });
 
   const saveDraft = async () => {
@@ -141,6 +155,14 @@ const FactoryVoucherCreatePage = () => {
   };
 
   const finalize = async () => {
+    if (items.some((item) => item.percentage === '' || !Number.isFinite(num(item.percentage)) || num(item.percentage) < 0 || num(item.percentage) > 100)) {
+      toast.error('Enter a percentage from 0 to 100 for every product');
+      return;
+    }
+    if (stoneLess && items.some((item) => !Number.isFinite(num(item.stoneRate)) || num(item.stoneRate) < 0)) {
+      toast.error('Stone rate cannot be negative');
+      return;
+    }
     setBusy(true);
     try {
       let draftId = id;
@@ -207,9 +229,13 @@ const FactoryVoucherCreatePage = () => {
         <p className="mt-2 text-xs text-gray-500">Only individually tagged products currently in stock can be added.</p>
       </section>
 
-      <section className="overflow-hidden rounded-xl bg-white shadow-sm"><div className="overflow-x-auto"><table className="w-full min-w-[850px]"><thead className="bg-matte-black text-white"><tr>{['Sl. No.', 'Product Code', 'Category', 'Gross Weight', ...(stoneLess ? ['Stone Weight'] : []), 'Net Weight', ''].map((heading, index) => <th key={`${heading}-${index}`} className="p-3 text-left text-xs">{heading}</th>)}</tr></thead><tbody className="divide-y">{items.length ? orderedItems.map((item, index) => <tr key={item.productId}><td className="p-3">{index + 1}</td><td className="p-3 font-semibold">{item.productCode}</td><td className="p-3">{item.category}</td><td className="p-3">{Number(item.grossWeight).toFixed(3)}</td>{stoneLess && <td className="p-3">{item.stoneWeight == null ? '—' : Number(item.stoneWeight).toFixed(3)}</td>}<td className="p-3">{item.netWeight == null ? '—' : Number(stoneLess ? item.netWeight : item.grossWeight).toFixed(3)}</td><td className="p-2"><button type="button" aria-label={`Remove ${item.productCode}`} onClick={() => setItems((current) => current.filter((entry) => entry.productId !== item.productId))} className="rounded p-2 text-red-600 hover:bg-red-50"><DeleteOutline /></button></td></tr>) : <tr><td colSpan={stoneLess ? 7 : 6} className="p-10 text-center text-gray-500">No products added yet</td></tr>}</tbody></table></div></section>
+      <section className="overflow-hidden rounded-xl bg-white shadow-sm"><div className="overflow-x-auto"><table className="w-full min-w-[1000px]"><thead className="bg-matte-black text-white"><tr>{['Sl. No.', 'Product Code', 'Gross Weight', ...(stoneLess ? ['Stone Weight'] : []), 'Net Weight', 'Percentage (%)', 'Fine Weight', ...(stoneLess ? ['Stone Rate', 'Stone Amount'] : []), ''].map((heading, index) => <th key={`${heading}-${index}`} className="p-3 text-left text-xs">{heading}</th>)}</tr></thead><tbody className="divide-y">{items.length ? orderedItems.map((item, index) => {
+        const net = stoneLess ? item.netWeight : item.grossWeight;
+        const fine = item.percentage === '' ? null : fineWeightFromUnits(fineWeightUnits(round(net), num(item.percentage)));
+        return <tr key={item.productId}><td className="p-3">{index + 1}</td><td className="p-3 font-semibold">{item.productCode}</td><td className="p-3">{Number(item.grossWeight).toFixed(3)}</td>{stoneLess && <td className="p-3">{item.stoneWeight == null ? '—' : Number(item.stoneWeight).toFixed(3)}</td>}<td className="p-3">{Number(net).toFixed(3)}</td><td className="p-2"><input type="number" min="0" max="100" step="0.01" value={item.percentage} onChange={(event) => setItems((current) => current.map((entry) => entry.productId === item.productId ? { ...entry, percentage: event.target.value } : entry))} className="w-24 rounded border p-2" placeholder="%" /></td><td className="p-3">{fine == null ? '—' : `${fine.toFixed(3)} g`}</td>{stoneLess && <><td className="p-2"><input type="number" min="0" step="0.01" value={item.stoneRate} onChange={(event) => setItems((current) => current.map((entry) => entry.productId === item.productId ? { ...entry, stoneRate: event.target.value } : entry))} className="w-24 rounded border p-2" /></td><td className="p-3">₹{(item.stoneWeight * num(item.stoneRate)).toFixed(2)}</td></>}<td className="p-2"><button type="button" aria-label={`Remove ${item.productCode}`} onClick={() => setItems((current) => current.filter((entry) => entry.productId !== item.productId))} className="rounded p-2 text-red-600 hover:bg-red-50"><DeleteOutline /></button></td></tr>;
+      }) : <tr><td colSpan={stoneLess ? 10 : 7} className="p-10 text-center text-gray-500">No products added yet</td></tr>}</tbody></table></div></section>
 
-      <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">{[['Products', totals.products], ['Total Gross Weight', `${totals.gross.toFixed(3)} g`], ['Total Gross Weight (Plain Items)', `${totals.plainGross.toFixed(3)} g`], ['Total Gross Weight (Stone Items)', `${totals.stoneGross.toFixed(3)} g`], ['Total Stone Weight', stoneLess ? `${totals.stone.toFixed(3)} g` : '—'], ['Total Net Weight', totals.net == null ? '—' : `${totals.net.toFixed(3)} g`]].map(([label, value]) => <div key={label} className="rounded-xl bg-white p-4 shadow-sm"><p className="text-xs text-gray-500">{label}</p><p className="mt-1 font-bold">{value}</p></div>)}</section>
+      <section className="grid grid-cols-2 md:grid-cols-4 gap-3">{[['Products', totals.products], ['Gross weight', `${totals.gross.toFixed(3)} g`], ['Total Gross Weight (Plain Items)', `${totals.plainGross.toFixed(3)} g`], ['Total Gross Weight (Stone Items)', `${totals.stoneGross.toFixed(3)} g`], ...(stoneLess ? [['Stone weight', `${totals.stone.toFixed(3)} g`]] : []), ['Net weight', `${totals.net.toFixed(3)} g`], ['Fine weight', `${totals.fine.toFixed(3)} g`], ...(stoneLess ? [['Stone amount', `₹${totals.amount.toFixed(2)}`]] : [])].map(([label, value]) => <div key={label} className="rounded-xl bg-white p-4 shadow-sm"><p className="text-xs text-gray-500">{label}</p><p className="mt-1 font-bold text-matte-black">{value}</p></div>)}</section>
 
       <div className="flex flex-wrap justify-end gap-3"><button type="button" onClick={() => navigate('/factory')} className="rounded-lg border px-5 py-2.5">Back</button>{id && <button type="button" onClick={deleteDraft} className="rounded-lg border border-red-300 px-5 py-2.5 text-red-700">Delete draft</button>}<button type="button" onClick={saveDraft} disabled={busy} className="rounded-lg border border-matte-black px-5 py-2.5 font-semibold">{busy ? 'Saving…' : 'Save as draft'}</button><button type="button" onClick={() => setConfirmFinalize(true)} disabled={busy || !items.length} className="rounded-lg bg-matte-black px-5 py-2.5 font-semibold text-white">Finalize Voucher</button></div>
 
