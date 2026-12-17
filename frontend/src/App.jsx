@@ -26,6 +26,9 @@ import TransactionsPage from "./pages/TransactionsPage";
 import VoucherHistoryPage from "./pages/VoucherHistoryPage";
 import VoucherCreatePage from "./pages/VoucherCreatePage";
 import VoucherDetailPage from "./pages/VoucherDetailPage";
+import FactoryVoucherHistoryPage from "./pages/FactoryVoucherHistoryPage";
+import FactoryVoucherCreatePage from "./pages/FactoryVoucherCreatePage";
+import FactoryVoucherDetailPage from "./pages/FactoryVoucherDetailPage";
 
 function App() {
   return (
@@ -76,6 +79,10 @@ function App() {
             <Route path="vouchers/new" element={<VoucherCreatePage />} />
             <Route path="vouchers/:id/edit" element={<VoucherCreatePage />} />
             <Route path="vouchers/:id" element={<VoucherDetailPage />} />
+            <Route path="factory" element={<FactoryVoucherHistoryPage />} />
+            <Route path="factory/new" element={<FactoryVoucherCreatePage />} />
+            <Route path="factory/:id/edit" element={<FactoryVoucherCreatePage />} />
+            <Route path="factory/:id" element={<FactoryVoucherDetailPage />} />
             <Route path="reports" element={<ReportsPage />} />
           </Route>
 

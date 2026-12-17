@@ -26,6 +26,8 @@ const transactionSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    previousStatus: String,
+    newStatus: String,
 
     weight: {
       gross: {
@@ -70,11 +72,14 @@ const transactionSchema = new mongoose.Schema(
 
     voucher: { type: mongoose.Schema.Types.ObjectId, ref: 'Voucher', index: true },
     voucherNumber: { type: String, index: true },
+    factoryVoucher: { type: mongoose.Schema.Types.ObjectId, ref: 'FactoryVoucher', index: true },
+    factoryVoucherNumber: { type: String, index: true },
     reversalOf: { type: mongoose.Schema.Types.ObjectId, ref: 'Transaction' },
 
     metadata: {
       oldData: Object,
       newData: Object,
+      factoryVoucherId: mongoose.Schema.Types.ObjectId,
     },
   },
   {

@@ -1,0 +1,214 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import { ArrowBack, DeleteOutline } from '@mui/icons-material';
+import api from '../utils/api';
+
+const dateToday = () => {
+  const date = new Date();
+  date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+  return date.toISOString().slice(0, 10);
+};
+
+const FactoryVoucherCreatePage = () => {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [factories, setFactories] = useState([]);
+  const [factoryId, setFactoryId] = useState('');
+  const [factoryForm, setFactoryForm] = useState({ name: '', phone: '', address: '' });
+  const [showFactoryForm, setShowFactoryForm] = useState(false);
+  const [voucherNumber, setVoucherNumber] = useState('');
+  const [voucherDate, setVoucherDate] = useState(dateToday);
+  const [notes, setNotes] = useState('');
+  const [code, setCode] = useState('');
+  const [items, setItems] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(Boolean(id));
+  const [confirmFinalize, setConfirmFinalize] = useState(false);
+
+  useEffect(() => {
+    api.get('/factory-vouchers/factories').then((response) => setFactories(response.data.factories || []))
+      .catch(() => toast.error('Unable to load factories'));
+  }, []);
+
+  useEffect(() => {
+    if (!id) return undefined;
+    let active = true;
+    api.get(`/factory-vouchers/${id}`).then(({ data }) => {
+      const voucher = data.voucher;
+      if (voucher.status !== 'Draft') {
+        toast.error('Only draft factory vouchers can be edited');
+        navigate(`/factory/${id}`, { replace: true });
+        return;
+      }
+      if (!active) return;
+      setVoucherNumber(voucher.factoryVoucherNumber);
+      setVoucherDate(new Date(voucher.voucherDate).toISOString().slice(0, 10));
+      setFactoryId(String(voucher.factory?._id || voucher.factory || ''));
+      setNotes(voucher.notes || '');
+      setItems((voucher.items || []).map((item) => ({
+        productId: String(item.product?._id || item.product),
+        productCode: item.productCode,
+        category: item.category,
+        grossWeight: Number(item.grossWeight),
+        stoneWeight: Number(item.stoneWeight || 0),
+        netWeight: item.netWeight == null ? null : Number(item.netWeight),
+        status: 'In Stock',
+      })));
+    }).catch((error) => {
+      toast.error(error.response?.data?.message || 'Unable to load factory voucher draft');
+      navigate('/factory', { replace: true });
+    }).finally(() => active && setLoading(false));
+    return () => { active = false; };
+  }, [id, navigate]);
+
+  const factory = factories.find((entry) => entry._id === factoryId);
+  const totals = useMemo(() => items.reduce((sum, item) => ({
+    products: sum.products + 1,
+    gross: Number((sum.gross + item.grossWeight).toFixed(3)),
+    stone: Number((sum.stone + item.stoneWeight).toFixed(3)),
+    net: item.netWeight == null ? null : Number(((sum.net || 0) + item.netWeight).toFixed(3)),
+  }), { products: 0, gross: 0, stone: 0, net: 0 }), [items]);
+
+  const saveFactory = async (event) => {
+    event.preventDefault();
+    try {
+      const response = await api.post('/factory-vouchers/factories', factoryForm);
+      const saved = response.data.factory;
+      setFactories((current) => [...current, saved].sort((a, b) => a.name.localeCompare(b.name)));
+      setFactoryId(saved._id);
+      setFactoryForm({ name: '', phone: '', address: '' });
+      setShowFactoryForm(false);
+      toast.success('Factory added');
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Unable to save factory');
+    }
+  };
+
+  const addProduct = async (event) => {
+    event.preventDefault();
+    const productCode = code.trim().toUpperCase();
+    if (!productCode) return;
+    if (items.some((item) => item.productCode === productCode)) {
+      toast.error('This product is already in the factory voucher');
+      return;
+    }
+    try {
+      const { data } = await api.get(`/factory-vouchers/products/${encodeURIComponent(productCode)}`, {
+        params: id ? { draftId: id } : {},
+      });
+      if (items.some((item) => item.productId === String(data.product.id))) {
+        toast.error('This product is already in the factory voucher');
+        return;
+      }
+      setItems((current) => [...current, {
+        productId: String(data.product.id),
+        ...data.product,
+        status: data.product.status || 'In Stock',
+      }]);
+      setCode('');
+      toast.success(`${data.product.productCode} added`);
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Product not found');
+    }
+  };
+
+  const payload = () => ({
+    factoryId,
+    voucherDate,
+    notes,
+    items: items.map((item) => ({ productId: item.productId })),
+  });
+
+  const saveDraft = async () => {
+    if (!factoryId) return toast.error('Select a factory');
+    if (!items.length) return toast.error('Add at least one product');
+    setBusy(true);
+    try {
+      const response = id
+        ? await api.put(`/factory-vouchers/${id}/draft`, payload())
+        : await api.post('/factory-vouchers/drafts', payload());
+      const saved = response.data.voucher;
+      toast.success('Factory voucher saved as draft');
+      if (!id) navigate(`/factory/${saved._id}/edit`, { replace: true });
+      else setVoucherNumber(saved.factoryVoucherNumber);
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Unable to save draft');
+    } finally { setBusy(false); }
+  };
+
+  const finalize = async () => {
+    setBusy(true);
+    try {
+      let draftId = id;
+      if (!draftId) {
+        const response = await api.post('/factory-vouchers/drafts', payload());
+        draftId = response.data.voucher._id;
+      } else {
+        await api.put(`/factory-vouchers/${draftId}/draft`, payload());
+      }
+      const response = await api.post(`/factory-vouchers/${draftId}/finalize`);
+      toast.success('Factory voucher finalized; products marked returned');
+      navigate(`/factory/${response.data.voucher._id}`, { replace: true });
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Unable to finalize factory voucher');
+    } finally {
+      setBusy(false);
+      setConfirmFinalize(false);
+    }
+  };
+
+  const deleteDraft = async () => {
+    if (!id || !window.confirm('Delete this factory voucher draft?')) return;
+    try {
+      await api.delete(`/factory-vouchers/${id}/draft`);
+      toast.success('Draft deleted');
+      navigate('/factory');
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Unable to delete draft');
+    }
+  };
+
+  if (loading) return <p className="p-8 text-center">Loading factory voucher…</p>;
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-5">
+      <header className="flex items-center gap-3">
+        <Link to="/factory" className="rounded-lg p-2 hover:bg-gray-100"><ArrowBack /></Link>
+        <div>
+          <p className="text-sm text-gray-500">Factory / Draft</p>
+          <h1 className="text-2xl font-bold text-matte-black">{id ? 'Edit factory voucher draft' : 'Create factory voucher'}</h1>
+        </div>
+      </header>
+
+      <section className="space-y-4 rounded-xl bg-white p-5 shadow-sm">
+        <h2 className="text-lg font-semibold">Factory voucher information</h2>
+        <p className="text-sm"><span className="text-gray-500">Factory Voucher Number:</span> <strong>{voucherNumber || 'Assigned when draft is saved'}</strong></p>
+        <div className="grid gap-4 md:grid-cols-2">
+          <label className="text-sm">Voucher date<input type="date" value={voucherDate} onChange={(event) => setVoucherDate(event.target.value)} className="mt-1 block w-full rounded-lg border p-2.5" /></label>
+          <label className="text-sm">Factory<select required value={factoryId} onChange={(event) => setFactoryId(event.target.value)} className="mt-1 block w-full rounded-lg border p-2.5"><option value="">Select factory</option>{factories.map((entry) => <option key={entry._id} value={entry._id}>{entry.name}</option>)}</select></label>
+        </div>
+        {factory && <p className="text-sm text-gray-600">{factory.phone || 'No contact'}{factory.address ? ` · ${factory.address}` : ''}</p>}
+        <button type="button" onClick={() => setShowFactoryForm((value) => !value)} className="rounded-lg border border-amber-600 px-3 py-2 text-sm font-medium">{showFactoryForm ? 'Close' : 'Add factory'}</button>
+        {showFactoryForm && <form onSubmit={saveFactory} className="grid gap-3 rounded-lg bg-gray-50 p-4 md:grid-cols-3"><input required placeholder="Factory name *" value={factoryForm.name} onChange={(event) => setFactoryForm({ ...factoryForm, name: event.target.value })} className="rounded border p-2"/><input placeholder="Contact" value={factoryForm.phone} onChange={(event) => setFactoryForm({ ...factoryForm, phone: event.target.value })} className="rounded border p-2"/><input placeholder="Address" value={factoryForm.address} onChange={(event) => setFactoryForm({ ...factoryForm, address: event.target.value })} className="rounded border p-2"/><button className="rounded bg-matte-black px-4 py-2 text-white md:col-span-3">Save factory</button></form>}
+        <label className="block text-sm">Notes (optional)<textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={2} className="mt-1 block w-full rounded-lg border p-2.5" /></label>
+      </section>
+
+      <section className="rounded-xl bg-white p-5 shadow-sm">
+        <h2 className="mb-3 text-lg font-semibold">Add products</h2>
+        <form onSubmit={addProduct} className="flex flex-col gap-2 sm:flex-row"><input value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="Enter product code" className="min-w-0 flex-1 rounded-lg border border-gray-300 px-4 py-2.5"/><button className="rounded-lg bg-matte-black px-5 py-2 font-semibold text-white">Add</button></form>
+        <p className="mt-2 text-xs text-gray-500">Only individually tagged products currently in stock can be added.</p>
+      </section>
+
+      <section className="overflow-x-auto rounded-xl bg-white shadow-sm"><table className="w-full min-w-[850px] text-sm"><thead className="bg-matte-black text-left text-white"><tr>{['Sl. No.', 'Product Code', 'Category', 'Gross Weight', 'Stone Weight', 'Net Weight', 'Current Status', 'Action'].map((heading) => <th key={heading} className="p-3">{heading}</th>)}</tr></thead><tbody className="divide-y">{items.length ? items.map((item, index) => <tr key={item.productId}><td className="p-3">{index + 1}</td><td className="p-3 font-semibold">{item.productCode}</td><td className="p-3">{item.category}</td><td className="p-3">{Number(item.grossWeight).toFixed(3)} g</td><td className="p-3">{item.stoneWeight == null ? '—' : `${Number(item.stoneWeight).toFixed(3)} g`}</td><td className="p-3">{item.netWeight == null ? '—' : `${Number(item.netWeight).toFixed(3)} g`}</td><td className="p-3">{item.status}</td><td className="p-3"><button type="button" aria-label={`Remove ${item.productCode}`} onClick={() => setItems((current) => current.filter((entry) => entry.productId !== item.productId))} className="rounded p-2 text-red-600"><DeleteOutline /></button></td></tr>) : <tr><td colSpan={8} className="p-10 text-center text-gray-500">No products added</td></tr>}</tbody></table></section>
+
+      <section className="grid grid-cols-2 gap-3 md:grid-cols-4">{[['Products', totals.products], ['Total Gross Weight', `${totals.gross.toFixed(3)} g`], ['Total Stone Weight', `${totals.stone.toFixed(3)} g`], ['Total Net Weight', totals.net == null ? '—' : `${totals.net.toFixed(3)} g`]].map(([label, value]) => <div key={label} className="rounded-xl bg-white p-4 shadow-sm"><p className="text-xs text-gray-500">{label}</p><p className="mt-1 font-bold">{value}</p></div>)}</section>
+
+      <div className="flex flex-wrap justify-end gap-3"><button type="button" onClick={() => navigate('/factory')} className="rounded-lg border px-5 py-2.5">Back</button>{id && <button type="button" onClick={deleteDraft} className="rounded-lg border border-red-300 px-5 py-2.5 text-red-700">Delete draft</button>}<button type="button" onClick={saveDraft} disabled={busy} className="rounded-lg border border-matte-black px-5 py-2.5 font-semibold">{busy ? 'Saving…' : 'Save as draft'}</button><button type="button" onClick={() => setConfirmFinalize(true)} disabled={busy || !items.length} className="rounded-lg bg-matte-black px-5 py-2.5 font-semibold text-white">Finalize Voucher</button></div>
+
+      {confirmFinalize && <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4"><section role="dialog" aria-modal="true" className="w-full max-w-lg space-y-4 rounded-xl bg-white p-6"><h2 className="text-xl font-bold">Confirm factory voucher finalization</h2><dl className="grid grid-cols-2 gap-3 text-sm"><div><dt className="text-gray-500">Voucher number</dt><dd className="font-semibold">{voucherNumber || 'Generated on save'}</dd></div><div><dt className="text-gray-500">Date</dt><dd>{new Date(`${voucherDate}T00:00:00`).toLocaleDateString('en-IN')}</dd></div><div><dt className="text-gray-500">Factory</dt><dd>{factory?.name || 'Not selected'}</dd></div><div><dt className="text-gray-500">Products</dt><dd>{totals.products}</dd></div><div><dt className="text-gray-500">Total Gross Weight</dt><dd>{totals.gross.toFixed(3)} g</dd></div><div><dt className="text-gray-500">Total Stone Weight</dt><dd>{totals.stone.toFixed(3)} g</dd></div><div><dt className="text-gray-500">Total Net Weight</dt><dd>{totals.net == null ? '—' : `${totals.net.toFixed(3)} g`}</dd></div></dl><p className="text-sm text-gray-700">Are you sure you want to finalize this Factory Voucher? All products included in this voucher will be marked as RETURNED in your inventory.</p><div className="flex justify-end gap-2"><button type="button" onClick={() => setConfirmFinalize(false)} className="rounded-lg border px-4 py-2">Cancel</button><button type="button" onClick={finalize} disabled={busy} className="rounded-lg bg-matte-black px-4 py-2 text-white">{busy ? 'Finalizing…' : 'Confirm Finalization'}</button></div></section></div>}
+    </div>
+  );
+};
+
+export default FactoryVoucherCreatePage;
