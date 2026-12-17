@@ -32,8 +32,14 @@ const VoucherHistoryPage = () => {
   const [page, setPage] = useState(1);
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [data, setData] = useState({ vouchers: [], customers: [], total: 0, pages: 0 });
+  const [recentVouchers, setRecentVouchers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  useEffect(() => {
+    api.get("/vouchers", { params: { page: 1, limit: 5 } })
+      .then((response) => setRecentVouchers(response.data.vouchers || []))
+      .catch(() => setRecentVouchers([]));
+  }, []);
   useEffect(() => {
     const timer = setTimeout(() => {
       setLoading(true);
@@ -173,6 +179,25 @@ const VoucherHistoryPage = () => {
           Create new voucher
         </Link>
       </div>
+      {!selectedCustomer && recentVouchers.length > 0 && (
+        <section className="rounded-xl bg-white p-4 shadow-sm">
+          <h2 className="mb-3 font-semibold">Recent sales vouchers</h2>
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+            {recentVouchers.map((voucher) => (
+              <Link
+                key={voucher._id}
+                to={voucher.status === "Draft" ? `/vouchers/${voucher._id}/edit` : `/vouchers/${voucher._id}`}
+                className="rounded-lg border p-3 hover:bg-gray-50"
+              >
+                <p className="font-semibold text-amber-800">{voucher.voucherNumber}</p>
+                <p className="mt-1 text-xs text-gray-500">
+                  {voucher.customerSnapshot?.name || "Customer not specified"} · {voucher.status}
+                </p>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
       <section className="bg-white rounded-lg shadow p-3 md:p-4 grid grid-cols-1 sm:grid-cols-2 gap-2 md:gap-4">
         <input
           type="text"
