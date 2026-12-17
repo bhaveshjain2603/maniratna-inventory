@@ -14,7 +14,7 @@ const factoryVoucherSchema = new mongoose.Schema({
   voucherDate: { type: Date, required: true, default: Date.now },
   factory: { type: mongoose.Schema.Types.ObjectId, ref: 'Factory' },
   factorySnapshot: { name: String, phone: String, address: String },
-  notes: { type: String, trim: true, default: '' },
+  stoneLess: { type: Boolean, default: true },
   items: { type: [factoryVoucherItemSchema], default: [] },
   totals: {
     totalProducts: Number,

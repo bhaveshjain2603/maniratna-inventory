@@ -19,7 +19,7 @@ const FactoryVoucherCreatePage = () => {
   const [showFactoryForm, setShowFactoryForm] = useState(false);
   const [voucherNumber, setVoucherNumber] = useState('');
   const [voucherDate, setVoucherDate] = useState(dateToday);
-  const [notes, setNotes] = useState('');
+  const [stoneLess, setStoneLess] = useState(true);
   const [code, setCode] = useState('');
   const [items, setItems] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -45,7 +45,7 @@ const FactoryVoucherCreatePage = () => {
       setVoucherNumber(voucher.factoryVoucherNumber);
       setVoucherDate(new Date(voucher.voucherDate).toISOString().slice(0, 10));
       setFactoryId(String(voucher.factory?._id || voucher.factory || ''));
-      setNotes(voucher.notes || '');
+      setStoneLess(voucher.stoneLess !== false);
       setItems((voucher.items || []).map((item) => ({
         productId: String(item.product?._id || item.product),
         productCode: item.productCode,
@@ -63,12 +63,15 @@ const FactoryVoucherCreatePage = () => {
   }, [id, navigate]);
 
   const factory = factories.find((entry) => entry._id === factoryId);
+  const orderedItems = useMemo(() => [...items].sort((a, b) => Number(a.stoneWeight > 0) - Number(b.stoneWeight > 0)), [items]);
   const totals = useMemo(() => items.reduce((sum, item) => ({
     products: sum.products + 1,
     gross: Number((sum.gross + item.grossWeight).toFixed(3)),
+    plainGross: Number((sum.plainGross + (item.stoneWeight > 0 ? 0 : item.grossWeight)).toFixed(3)),
+    stoneGross: Number((sum.stoneGross + (item.stoneWeight > 0 ? item.grossWeight : 0)).toFixed(3)),
     stone: Number((sum.stone + item.stoneWeight).toFixed(3)),
-    net: item.netWeight == null ? null : Number(((sum.net || 0) + item.netWeight).toFixed(3)),
-  }), { products: 0, gross: 0, stone: 0, net: 0 }), [items]);
+    net: item.netWeight == null ? null : Number(((sum.net || 0) + (stoneLess ? item.netWeight : item.grossWeight)).toFixed(3)),
+  }), { products: 0, gross: 0, plainGross: 0, stoneGross: 0, stone: 0, net: 0 }), [items, stoneLess]);
 
   const saveFactory = async (event) => {
     event.preventDefault();
@@ -116,7 +119,7 @@ const FactoryVoucherCreatePage = () => {
   const payload = () => ({
     factoryId,
     voucherDate,
-    notes,
+    stoneLess,
     items: items.map((item) => ({ productId: item.productId })),
   });
 
@@ -191,7 +194,7 @@ const FactoryVoucherCreatePage = () => {
         {factory && <p className="text-sm text-gray-600">{factory.phone || 'No contact'}{factory.address ? ` · ${factory.address}` : ''}</p>}
         <button type="button" onClick={() => setShowFactoryForm((value) => !value)} className="rounded-lg border border-amber-600 px-3 py-2 text-sm font-medium">{showFactoryForm ? 'Close' : 'Add factory'}</button>
         {showFactoryForm && <form onSubmit={saveFactory} className="grid gap-3 rounded-lg bg-gray-50 p-4 md:grid-cols-3"><input required placeholder="Factory name *" value={factoryForm.name} onChange={(event) => setFactoryForm({ ...factoryForm, name: event.target.value })} className="rounded border p-2"/><input placeholder="Contact" value={factoryForm.phone} onChange={(event) => setFactoryForm({ ...factoryForm, phone: event.target.value })} className="rounded border p-2"/><input placeholder="Address" value={factoryForm.address} onChange={(event) => setFactoryForm({ ...factoryForm, address: event.target.value })} className="rounded border p-2"/><button className="rounded bg-matte-black px-4 py-2 text-white md:col-span-3">Save factory</button></form>}
-        <label className="block text-sm">Notes (optional)<textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={2} className="mt-1 block w-full rounded-lg border p-2.5" /></label>
+        <label className="flex items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm font-semibold"><input type="checkbox" checked={stoneLess} onChange={(event) => setStoneLess(event.target.checked)} /> Stone Weight {stoneLess ? 'ON' : 'OFF'}</label>
       </section>
 
       <section className="rounded-xl bg-white p-5 shadow-sm">
@@ -200,9 +203,9 @@ const FactoryVoucherCreatePage = () => {
         <p className="mt-2 text-xs text-gray-500">Only individually tagged products currently in stock can be added.</p>
       </section>
 
-      <section className="overflow-x-auto rounded-xl bg-white shadow-sm"><table className="w-full min-w-[850px] text-sm"><thead className="bg-matte-black text-left text-white"><tr>{['Sl. No.', 'Product Code', 'Category', 'Gross Weight', 'Stone Weight', 'Net Weight', 'Current Status', 'Action'].map((heading) => <th key={heading} className="p-3">{heading}</th>)}</tr></thead><tbody className="divide-y">{items.length ? items.map((item, index) => <tr key={item.productId}><td className="p-3">{index + 1}</td><td className="p-3 font-semibold">{item.productCode}</td><td className="p-3">{item.category}</td><td className="p-3">{Number(item.grossWeight).toFixed(3)} g</td><td className="p-3">{item.stoneWeight == null ? '—' : `${Number(item.stoneWeight).toFixed(3)} g`}</td><td className="p-3">{item.netWeight == null ? '—' : `${Number(item.netWeight).toFixed(3)} g`}</td><td className="p-3">{item.status}</td><td className="p-3"><button type="button" aria-label={`Remove ${item.productCode}`} onClick={() => setItems((current) => current.filter((entry) => entry.productId !== item.productId))} className="rounded p-2 text-red-600"><DeleteOutline /></button></td></tr>) : <tr><td colSpan={8} className="p-10 text-center text-gray-500">No products added</td></tr>}</tbody></table></section>
+      <section className="overflow-x-auto rounded-xl bg-white shadow-sm"><table className="w-full min-w-[850px] text-sm"><thead className="bg-matte-black text-left text-white"><tr>{['Sl. No.', 'Product Code', 'Category', 'Gross Weight', ...(stoneLess ? ['Stone Weight'] : []), 'Net Weight', 'Current Status', 'Action'].map((heading) => <th key={heading} className="p-3">{heading}</th>)}</tr></thead><tbody className="divide-y">{items.length ? orderedItems.map((item, index) => <tr key={item.productId}><td className="p-3">{index + 1}</td><td className="p-3 font-semibold">{item.productCode}</td><td className="p-3">{item.category}</td><td className="p-3">{Number(item.grossWeight).toFixed(3)} g</td>{stoneLess && <td className="p-3">{item.stoneWeight == null ? '—' : `${Number(item.stoneWeight).toFixed(3)} g`}</td>}<td className="p-3">{item.netWeight == null ? '—' : `${Number(stoneLess ? item.netWeight : item.grossWeight).toFixed(3)} g`}</td><td className="p-3">{item.status}</td><td className="p-3"><button type="button" aria-label={`Remove ${item.productCode}`} onClick={() => setItems((current) => current.filter((entry) => entry.productId !== item.productId))} className="rounded p-2 text-red-600"><DeleteOutline /></button></td></tr>) : <tr><td colSpan={stoneLess ? 8 : 7} className="p-10 text-center text-gray-500">No products added</td></tr>}</tbody></table></section>
 
-      <section className="grid grid-cols-2 gap-3 md:grid-cols-4">{[['Products', totals.products], ['Total Gross Weight', `${totals.gross.toFixed(3)} g`], ['Total Stone Weight', `${totals.stone.toFixed(3)} g`], ['Total Net Weight', totals.net == null ? '—' : `${totals.net.toFixed(3)} g`]].map(([label, value]) => <div key={label} className="rounded-xl bg-white p-4 shadow-sm"><p className="text-xs text-gray-500">{label}</p><p className="mt-1 font-bold">{value}</p></div>)}</section>
+      <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">{[['Products', totals.products], ['Total Gross Weight', `${totals.gross.toFixed(3)} g`], ['Total Gross Weight (Plain Items)', `${totals.plainGross.toFixed(3)} g`], ['Total Gross Weight (Stone Items)', `${totals.stoneGross.toFixed(3)} g`], ['Total Stone Weight', stoneLess ? `${totals.stone.toFixed(3)} g` : '—'], ['Total Net Weight', totals.net == null ? '—' : `${totals.net.toFixed(3)} g`]].map(([label, value]) => <div key={label} className="rounded-xl bg-white p-4 shadow-sm"><p className="text-xs text-gray-500">{label}</p><p className="mt-1 font-bold">{value}</p></div>)}</section>
 
       <div className="flex flex-wrap justify-end gap-3"><button type="button" onClick={() => navigate('/factory')} className="rounded-lg border px-5 py-2.5">Back</button>{id && <button type="button" onClick={deleteDraft} className="rounded-lg border border-red-300 px-5 py-2.5 text-red-700">Delete draft</button>}<button type="button" onClick={saveDraft} disabled={busy} className="rounded-lg border border-matte-black px-5 py-2.5 font-semibold">{busy ? 'Saving…' : 'Save as draft'}</button><button type="button" onClick={() => setConfirmFinalize(true)} disabled={busy || !items.length} className="rounded-lg bg-matte-black px-5 py-2.5 font-semibold text-white">Finalize Voucher</button></div>
 

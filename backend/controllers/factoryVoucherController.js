@@ -77,7 +77,7 @@ export const lookupFactoryProduct = async (req, res) => {
   }
 };
 
-const prepareItems = async (items = [], session, excludeDraftId = null) => {
+const prepareItems = async (items = [], session, excludeDraftId = null, stoneLess = true) => {
   if (!Array.isArray(items) || !items.length) throw new Error('Add at least one product');
   const ids = items.map((item) => String(item.productId || ''));
   if (ids.some((id) => !mongoose.Types.ObjectId.isValid(id)) || new Set(ids).size !== ids.length) {
@@ -108,13 +108,13 @@ const prepareItems = async (items = [], session, excludeDraftId = null) => {
       category: product.category,
       grossWeight: round(gross),
       stoneWeight: round(stone),
-      netWeight: round(net),
+      netWeight: round(stoneLess ? net : gross),
     };
-  });
+  }).sort((a, b) => Number(a.stoneWeight > 0) - Number(b.stoneWeight > 0));
   const totals = savedItems.reduce((sum, item) => ({
     totalProducts: sum.totalProducts + 1,
     totalGrossWeight: round(sum.totalGrossWeight + item.grossWeight),
-    totalStoneWeight: round(sum.totalStoneWeight + item.stoneWeight),
+    totalStoneWeight: round(sum.totalStoneWeight + (stoneLess ? item.stoneWeight : 0)),
     totalNetWeight: round(sum.totalNetWeight + item.netWeight),
   }), { totalProducts: 0, totalGrossWeight: 0, totalStoneWeight: 0, totalNetWeight: 0 });
   return { savedItems, totals, byId };
@@ -131,14 +131,15 @@ export const createFactoryVoucherDraft = async (req, res) => {
   const session = await mongoose.startSession();
   try {
     const factory = await resolveFactory(req.body.factoryId, session);
-    const { savedItems, totals } = await prepareItems(req.body.items, session);
+    const stoneLess = req.body.stoneLess !== false;
+    const { savedItems, totals } = await prepareItems(req.body.items, session, null, stoneLess);
     const factoryVoucherNumber = await nextFactoryVoucherNumber();
     const [voucher] = await FactoryVoucher.create([{
       factoryVoucherNumber,
       voucherDate: req.body.voucherDate ? new Date(req.body.voucherDate) : new Date(),
       factory: factory._id,
       factorySnapshot: { name: factory.name, phone: factory.phone, address: factory.address },
-      notes: String(req.body.notes || '').trim(),
+      stoneLess,
       items: savedItems,
       totals,
       status: 'Draft',
@@ -159,11 +160,12 @@ export const updateFactoryVoucherDraft = async (req, res) => {
     if (!draft) return res.status(404).json({ message: 'Factory voucher draft not found' });
     if (draft.createdBy && String(draft.createdBy) !== String(req.user.id)) return res.status(403).json({ message: 'You cannot edit this draft' });
     const factory = await resolveFactory(req.body.factoryId, session);
-    const { savedItems, totals } = await prepareItems(req.body.items, session, draft._id);
+    const stoneLess = req.body.stoneLess !== false;
+    const { savedItems, totals } = await prepareItems(req.body.items, session, draft._id, stoneLess);
     draft.factory = factory._id;
     draft.factorySnapshot = { name: factory.name, phone: factory.phone, address: factory.address };
     draft.voucherDate = req.body.voucherDate ? new Date(req.body.voucherDate) : draft.voucherDate;
-    draft.notes = String(req.body.notes || '').trim();
+    draft.stoneLess = stoneLess;
     draft.items = savedItems;
     draft.totals = totals;
     await draft.save({ session });
@@ -195,7 +197,8 @@ export const finalizeFactoryVoucher = async (req, res) => {
       const draft = await FactoryVoucher.findOne({ _id: req.params.id, status: 'Draft' }).session(session);
       if (!draft) throw new Error('Factory voucher draft not found or already finalized');
       if (draft.createdBy && String(draft.createdBy) !== String(req.user.id)) throw new Error('You cannot finalize this draft');
-      const { savedItems, totals, byId } = await prepareItems(draft.items.map((item) => ({ productId: item.product })), session, draft._id);
+      const stoneLess = draft.stoneLess !== false;
+      const { savedItems, totals, byId } = await prepareItems(draft.items.map((item) => ({ productId: item.product })), session, draft._id, stoneLess);
       draft.items = savedItems;
       draft.totals = totals;
       draft.status = 'Finalized';
