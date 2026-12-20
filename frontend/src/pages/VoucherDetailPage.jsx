@@ -130,7 +130,7 @@ const VoucherDetailPage = () => {
         </div>
         {voucher.status === "Cancelled" && (
           <div>
-            <p className="text-xs text-gray-500">Cancellation</p>
+            <p className="text-xs text-gray-500">Cancelled</p>
             <p>
               {voucher.cancellationReason} ·{" "}
               {new Date(voucher.cancelledAt).toLocaleDateString("en-IN")}
@@ -173,7 +173,7 @@ const VoucherDetailPage = () => {
                 <td className="p-3">{Number(item.percentage).toFixed(2)}%</td>
                 <td className="p-3">{Number(item.fineWeight).toFixed(3)}</td>
                 {stoneLess && (
-                  <td className="p-3">
+                  <td className="p-3 text-right">
                     ₹{Number(item.stoneAmount || 0).toFixed(2)}
                   </td>
                 )}
