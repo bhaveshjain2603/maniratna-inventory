@@ -130,11 +130,12 @@ const FactoryVoucherHistoryPage = () => {
                   "Products",
                   "Gross",
                   "Net",
+                  "Stone amount",
                   "Status",
                   "Created",
                   "Actions",
                 ].map((heading) => (
-                  <th key={heading} className="p-3">
+                  <th key={heading} className={heading === "Stone amount" ? "p-3 text-right" : "p-3"}>
                     {heading}
                   </th>
                 ))}
@@ -143,13 +144,13 @@ const FactoryVoucherHistoryPage = () => {
             <tbody className="divide-y">
               {loading ? (
                 <tr>
-                  <td colSpan={9} className="p-10 text-center">
+                  <td colSpan={10} className="p-10 text-center">
                     Loading factory vouchers…
                   </td>
                 </tr>
               ) : !data.vouchers.length ? (
                 <tr>
-                  <td colSpan={9} className="p-10 text-center text-gray-500">
+                  <td colSpan={10} className="p-10 text-center text-gray-500">
                     No factory vouchers found
                   </td>
                 </tr>
@@ -175,6 +176,11 @@ const FactoryVoucherHistoryPage = () => {
                     </td>
                     <td className="p-3">
                       {weight(voucher.totals?.totalNetWeight)}
+                    </td>
+                    <td className="p-3 text-right">
+                      {voucher.stoneLess !== false
+                        ? `₹${Number(voucher.totals?.totalStoneAmount || 0).toFixed(2)}`
+                        : "—"}
                     </td>
                     <td className="p-3">
                       <span

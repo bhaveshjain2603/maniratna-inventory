@@ -293,7 +293,7 @@ const VoucherHistoryPage = () => {
                   "Status",
                   "Actions",
                 ].map((head) => (
-                  <th key={head} className="p-3">
+                  <th key={head} className={head === "Stone amount" ? "p-3 text-right" : "p-3"}>
                     {head}
                   </th>
                 ))}
@@ -337,7 +337,7 @@ const VoucherHistoryPage = () => {
                       {weight(voucher.totals?.totalFineWeight, 3)}
                     </td>
                     <td className="p-3">{voucher.stoneLess ? "ON" : "OFF"}</td>
-                    <td className="p-3">
+                    <td className="p-3 text-right">
                       {voucher.stoneLess
                         ? `₹${Number(voucher.totals?.totalStoneAmount || 0).toFixed(2)}`
                         : "—"}
@@ -441,7 +441,7 @@ const VoucherHistoryPage = () => {
                   {voucher.stoneLess && (
                     <div>
                       <dt className="text-xs text-gray-500">Stone amount</dt>
-                      <dd className="font-medium">₹{Number(voucher.totals?.totalStoneAmount || 0).toFixed(2)}</dd>
+                      <dd className="text-right font-medium">₹{Number(voucher.totals?.totalStoneAmount || 0).toFixed(2)}</dd>
                     </div>
                   )}
                 </dl>
