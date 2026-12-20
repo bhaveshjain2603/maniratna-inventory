@@ -152,7 +152,7 @@ const VoucherDetailPage = () => {
                 "Fine Weight",
                 ...(stoneLess ? ["Stone Amount"] : []),
               ].map((heading) => (
-                <th key={heading} className="p-3">
+                <th key={heading} className={`p-3 ${heading === "Product Code" ? "text-left" : heading === "Stone Amount" ? "text-right" : "text-center"}`}>
                   {heading}
                 </th>
               ))}
@@ -161,19 +161,19 @@ const VoucherDetailPage = () => {
           <tbody className="divide-y">
             {sortVoucherItemsPlainFirst(voucher.items).map((item, index) => (
               <tr key={item.productCode}>
-                <td className="p-3">{index + 1}</td>
+                <td className="p-3 text-center">{index + 1}</td>
                 <td className="p-3 font-semibold">{item.productCode}</td>
-                <td className="p-3">{Number(item.grossWeight).toFixed(3)}</td>
+                <td className="p-3 text-center">{Number(item.grossWeight).toFixed(3)}</td>
                 {stoneLess && (
-                  <td className="p-3">
+                  <td className="p-3 text-center">
                     {Number(item.stoneWeight || 0).toFixed(3)}
                   </td>
                 )}
-                <td className="p-3">{Number(item.netWeight).toFixed(3)}</td>
-                <td className="p-3">{Number(item.percentage).toFixed(2)}%</td>
-                <td className="p-3">{Number(item.fineWeight).toFixed(3)}</td>
+                <td className="p-3 text-center">{Number(item.netWeight).toFixed(3)}</td>
+                <td className="p-3 text-center">{Number(item.percentage).toFixed(2)}%</td>
+                <td className="p-3 text-center">{Number(item.fineWeight).toFixed(3)}</td>
                 {stoneLess && (
-                  <td className="p-3">
+                  <td className="p-3 text-right">
                     ₹{Number(item.stoneAmount || 0).toFixed(2)}
                   </td>
                 )}
