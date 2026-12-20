@@ -293,7 +293,7 @@ const ProductsPage = () => {
         </p>
 
         <p className="text-sm md:text-lg text-gray-600">
-          Gross Wt:{" "}
+          Gross Weight:{" "}
           {products
             .filter((product) => product.status)
             .reduce((total, product) => total + (product.weight?.gross || 0), 0)
@@ -324,16 +324,16 @@ const ProductsPage = () => {
                     Category
                   </th>
                   <th className="px-3 md:px-6 py-2 md:py-3 text-left text-xs md:text-sm">
-                    Gross Wt.
+                    Gross Weight
                   </th>
                   <th className="px-3 md:px-6 py-2 md:py-3 text-left text-xs md:text-sm">
-                    Stone Wt.
+                    Stone Weight
                   </th>
                   <th className="px-3 md:px-6 py-2 md:py-3 text-left text-xs md:text-sm">
-                    Tag Wt.
+                    Tag Weight
                   </th>
                   <th className="px-3 md:px-6 py-2 md:py-3 text-left text-xs md:text-sm">
-                    Net Wt.
+                    Net Weight
                   </th>
                   <th className="px-3 md:px-6 py-2 md:py-3 text-left text-xs md:text-sm">
                     Status
