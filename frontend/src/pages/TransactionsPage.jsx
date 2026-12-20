@@ -117,7 +117,7 @@ const TransactionsPage = () => {
             <table className="w-full">
               <thead className="bg-matte-black text-white">
                 <tr>
-                  <th className="px-3 md:px-6 py-2 md:py-3 text-left text-xs md:text-sm">Date & Time</th>
+                  <th className="px-3 md:px-6 py-2 md:py-3 text-left text-xs md:text-sm">Date</th>
                   <th className="px-3 md:px-6 py-2 md:py-3 text-left text-xs md:text-sm">Product Code</th>
                   <th className="px-3 md:px-6 py-2 md:py-3 text-left text-xs md:text-sm">Category</th>
                   <th className="px-3 md:px-6 py-2 md:py-3 text-left text-xs md:text-sm">Gross Wt.</th>
