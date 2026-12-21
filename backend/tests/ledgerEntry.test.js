@@ -33,3 +33,26 @@ test('signed opening balances validate without being converted to transactions',
   assert.equal(entry.receivedFineWeight, 0);
   assert.equal(entry.issuedFineWeight, 0);
 });
+
+test('issued historical entries retain the Excel weight and percentage details', async () => {
+  const entry = new LedgerEntry({
+    ledgerType: 'SALES', partyType: 'CUSTOMER', partyId, entryType: 'ISSUED', transactionDate: new Date(),
+    issuedGrossWeight: 14.99, issuedStoneWeight: 0.02, issuedTagLessWeight: 0.12,
+    issuedNetWeight: 14.87, issuedPercentage: 96, issuedFineWeight: 14.275, issuedStoneAmount: 20,
+  });
+  await entry.validate();
+  assert.equal(entry.issuedGrossWeight, 14.99);
+  assert.equal(entry.issuedStoneWeight, 0.02);
+  assert.equal(entry.issuedTagLessWeight, 0.12);
+  assert.equal(entry.issuedNetWeight, 14.87);
+  assert.equal(entry.issuedPercentage, 96);
+  assert.equal(entry.issuedFineWeight, 14.275);
+});
+
+test('issued historical percentage cannot exceed 100', async () => {
+  const entry = new LedgerEntry({
+    ledgerType: 'SALES', partyType: 'CUSTOMER', partyId, entryType: 'ISSUED', transactionDate: new Date(),
+    issuedFineWeight: 1, issuedPercentage: 101,
+  });
+  await assert.rejects(entry.validate(), /Path `issuedPercentage` \(101\) is more than maximum allowed value \(100\)/);
+});

@@ -28,7 +28,7 @@ const LedgerPage = ({ ledgerType }) => {
   const [entryMode, setEntryMode] = useState('normal');
   const [reconciliation, setReconciliation] = useState({ comparedFineWeight: '', comparedStoneAmount: '', remarks: '' });
   const [reconciliations, setReconciliations] = useState([]);
-  const [form, setForm] = useState({ transactionDate: today(), referenceNumber: '', fineWeight: '0', stoneAmount: '0', entryType: 'RECEIVED', receivedFineWeight: '0', issuedFineWeight: '0', receivedStoneAmount: '0', issuedStoneAmount: '0', particulars: '' });
+  const [form, setForm] = useState({ transactionDate: today(), referenceNumber: '', fineWeight: '0', stoneAmount: '0', entryType: 'RECEIVED', receivedFineWeight: '0', issuedFineWeight: '0', receivedStoneAmount: '0', issuedStoneAmount: '0', issuedGrossWeight: '0', issuedStoneWeight: '0', issuedTagLessWeight: '0', issuedNetWeight: '0', issuedPercentage: '0', particulars: '' });
   const [saving, setSaving] = useState(false);
   const [idempotencyKey, setIdempotencyKey] = useState('');
   const [loading, setLoading] = useState(true);
@@ -79,8 +79,9 @@ const LedgerPage = ({ ledgerType }) => {
       toast.error('Enter a positive fine weight or stone amount');
       return;
     }
-    const historicalValues = ['receivedFineWeight', 'issuedFineWeight', 'receivedStoneAmount', 'issuedStoneAmount'].map((key) => Number(form[key] || 0));
+    const historicalValues = ['receivedFineWeight', 'issuedFineWeight', 'receivedStoneAmount', 'issuedStoneAmount', 'issuedGrossWeight', 'issuedStoneWeight', 'issuedTagLessWeight', 'issuedNetWeight', 'issuedPercentage'].map((key) => Number(form[key] || 0));
     if (historical && (historicalValues.some((value) => !Number.isFinite(value) || value < 0)
+      || Number(form.issuedPercentage || 0) > 100
       || (form.entryType === 'RECEIVED' ? historicalValues[1] !== 0 || historicalValues[3] !== 0 : historicalValues[0] !== 0 || historicalValues[2] !== 0)
       || (form.entryType === 'RECEIVED' ? historicalValues[0] === 0 && historicalValues[2] === 0 : historicalValues[1] === 0 && historicalValues[3] === 0))) {
       toast.error('Enter a positive value in the selected transaction direction');
@@ -93,12 +94,12 @@ const LedgerPage = ({ ledgerType }) => {
         ? `/ledger/${sales ? 'sales' : 'purchase'}/historical-entries`
         : sales ? '/ledger/sales/receipts' : '/ledger/purchase/settlements';
       await api.post(endpoint, historical
-        ? { partyId, ...form, receivedFineWeight: Number(form.receivedFineWeight || 0), issuedFineWeight: Number(form.issuedFineWeight || 0), receivedStoneAmount: Number(form.receivedStoneAmount || 0), issuedStoneAmount: Number(form.issuedStoneAmount || 0), idempotencyKey: idempotency }
+        ? { partyId, ...form, receivedFineWeight: Number(form.receivedFineWeight || 0), issuedFineWeight: Number(form.issuedFineWeight || 0), receivedStoneAmount: Number(form.receivedStoneAmount || 0), issuedStoneAmount: Number(form.issuedStoneAmount || 0), issuedGrossWeight: Number(form.issuedGrossWeight || 0), issuedStoneWeight: Number(form.issuedStoneWeight || 0), issuedTagLessWeight: Number(form.issuedTagLessWeight || 0), issuedNetWeight: Number(form.issuedNetWeight || 0), issuedPercentage: Number(form.issuedPercentage || 0), idempotencyKey: idempotency }
         : { partyId, ...form, fineWeight, stoneAmount, idempotencyKey: idempotency });
       toast.success(historical ? 'Historical ledger entry added' : sales ? 'Receipt added' : 'Settlement added');
       setModalOpen(false);
       setIdempotencyKey('');
-      setForm({ transactionDate: today(), referenceNumber: '', fineWeight: '0', stoneAmount: '0', entryType: 'RECEIVED', receivedFineWeight: '0', issuedFineWeight: '0', receivedStoneAmount: '0', issuedStoneAmount: '0', particulars: '' });
+      setForm({ transactionDate: today(), referenceNumber: '', fineWeight: '0', stoneAmount: '0', entryType: 'RECEIVED', receivedFineWeight: '0', issuedFineWeight: '0', receivedStoneAmount: '0', issuedStoneAmount: '0', issuedGrossWeight: '0', issuedStoneWeight: '0', issuedTagLessWeight: '0', issuedNetWeight: '0', issuedPercentage: '0', particulars: '' });
       await Promise.all([loadParties(), loadLedger()]);
     } catch (error) {
       toast.error(error.response?.data?.message || 'Unable to save ledger entry');
@@ -175,7 +176,7 @@ const LedgerPage = ({ ledgerType }) => {
           {entryMode === 'historical' ? (
             <section className="space-y-3">
               <label className="block text-sm">Transaction type
-                <select value={form.entryType} onChange={(event) => setForm({ ...form, entryType: event.target.value, receivedFineWeight: '0', issuedFineWeight: '0', receivedStoneAmount: '0', issuedStoneAmount: '0' })} className="mt-1 w-full rounded-lg border p-2.5">
+                <select value={form.entryType} onChange={(event) => setForm({ ...form, entryType: event.target.value, receivedFineWeight: '0', issuedFineWeight: '0', receivedStoneAmount: '0', issuedStoneAmount: '0', issuedGrossWeight: '0', issuedStoneWeight: '0', issuedTagLessWeight: '0', issuedNetWeight: '0', issuedPercentage: '0' })} className="mt-1 w-full rounded-lg border p-2.5">
                   <option value="RECEIVED">RECEIVED</option>
                   <option value="ISSUED">ISSUED</option>
                 </select>
@@ -187,8 +188,13 @@ const LedgerPage = ({ ledgerType }) => {
                 </div>
               ) : (
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="text-sm">Issued Fine Weight (g)<input type="number" min="0" step="0.001" value={form.issuedFineWeight} onChange={(event) => setForm({ ...form, issuedFineWeight: event.target.value })} className="mt-1 w-full rounded-lg border p-2.5" /></label>
-                  <label className="text-sm">Issued Stone Amount (₹)<input type="number" min="0" step="0.01" value={form.issuedStoneAmount} onChange={(event) => setForm({ ...form, issuedStoneAmount: event.target.value })} className="mt-1 w-full rounded-lg border p-2.5" /></label>
+                  <label className="text-sm">Gross Weight (g)<input type="number" min="0" step="0.001" value={form.issuedGrossWeight} onChange={(event) => setForm({ ...form, issuedGrossWeight: event.target.value })} className="mt-1 w-full rounded-lg border p-2.5" /></label>
+                  <label className="text-sm">Stone Weight (g)<input type="number" min="0" step="0.001" value={form.issuedStoneWeight} onChange={(event) => setForm({ ...form, issuedStoneWeight: event.target.value })} className="mt-1 w-full rounded-lg border p-2.5" /></label>
+                  <label className="text-sm">Tag Less (g)<input type="number" min="0" step="0.001" value={form.issuedTagLessWeight} onChange={(event) => setForm({ ...form, issuedTagLessWeight: event.target.value })} className="mt-1 w-full rounded-lg border p-2.5" /></label>
+                  <label className="text-sm">Net Weight (g)<input type="number" min="0" step="0.001" value={form.issuedNetWeight} onChange={(event) => setForm({ ...form, issuedNetWeight: event.target.value })} className="mt-1 w-full rounded-lg border p-2.5" /></label>
+                  <label className="text-sm">Percentage (%)<input type="number" min="0" max="100" step="0.01" value={form.issuedPercentage} onChange={(event) => setForm({ ...form, issuedPercentage: event.target.value })} className="mt-1 w-full rounded-lg border p-2.5" /></label>
+                  <label className="text-sm">Fine Weight (g)<input type="number" min="0" step="0.001" value={form.issuedFineWeight} onChange={(event) => setForm({ ...form, issuedFineWeight: event.target.value })} className="mt-1 w-full rounded-lg border p-2.5" /></label>
+                  <label className="text-sm">Stone Amount (₹)<input type="number" min="0" step="0.01" value={form.issuedStoneAmount} onChange={(event) => setForm({ ...form, issuedStoneAmount: event.target.value })} className="mt-1 w-full rounded-lg border p-2.5" /></label>
                 </div>
               )}
               <p className="text-xs text-gray-500">Source is saved as LEGACY_MANUAL. This entry only changes the ledger.</p>

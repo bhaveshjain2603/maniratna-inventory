@@ -187,10 +187,16 @@ const createHistoricalEntry = async (req, res, ledgerType) => {
   const issuedFineWeight = Number(req.body.issuedFineWeight || 0);
   const receivedStoneAmount = Number(req.body.receivedStoneAmount || 0);
   const issuedStoneAmount = Number(req.body.issuedStoneAmount || 0);
+  const issuedGrossWeight = Number(req.body.issuedGrossWeight || 0);
+  const issuedStoneWeight = Number(req.body.issuedStoneWeight || 0);
+  const issuedTagLessWeight = Number(req.body.issuedTagLessWeight || 0);
+  const issuedNetWeight = Number(req.body.issuedNetWeight || 0);
+  const issuedPercentage = Number(req.body.issuedPercentage || 0);
   if (!validId(partyId)) return res.status(400).json({ message: 'Select a valid party' });
   if (Number.isNaN(transactionDate.getTime())) return res.status(400).json({ message: 'Transaction date is required' });
-  const values = [receivedFineWeight, issuedFineWeight, receivedStoneAmount, issuedStoneAmount];
+  const values = [receivedFineWeight, issuedFineWeight, receivedStoneAmount, issuedStoneAmount, issuedGrossWeight, issuedStoneWeight, issuedTagLessWeight, issuedNetWeight, issuedPercentage];
   if (!values.every((value) => Number.isFinite(value) && value >= 0)) return res.status(400).json({ message: 'Amounts must be zero or positive' });
+  if (issuedPercentage > 100) return res.status(400).json({ message: 'Percentage must be between 0 and 100' });
   const isReceived = entryType === 'RECEIVED';
   if ((isReceived && (issuedFineWeight !== 0 || issuedStoneAmount !== 0)) || (!isReceived && (receivedFineWeight !== 0 || receivedStoneAmount !== 0))) return res.status(400).json({ message: 'Only values for the selected transaction direction can be entered' });
   if (isReceived ? receivedFineWeight === 0 && receivedStoneAmount === 0 : issuedFineWeight === 0 && issuedStoneAmount === 0) return res.status(400).json({ message: 'Enter a positive fine weight or stone amount' });
@@ -204,6 +210,11 @@ const createHistoricalEntry = async (req, res, ledgerType) => {
       issuedFineWeight: isReceived ? 0 : roundWeight(issuedFineWeight),
       receivedStoneAmount: isReceived ? roundMoney(receivedStoneAmount) : 0,
       issuedStoneAmount: isReceived ? 0 : roundMoney(issuedStoneAmount),
+      issuedGrossWeight: isReceived ? 0 : roundWeight(issuedGrossWeight),
+      issuedStoneWeight: isReceived ? 0 : roundWeight(issuedStoneWeight),
+      issuedTagLessWeight: isReceived ? 0 : roundWeight(issuedTagLessWeight),
+      issuedNetWeight: isReceived ? 0 : roundWeight(issuedNetWeight),
+      issuedPercentage: isReceived ? 0 : Number(issuedPercentage.toFixed(2)),
       particulars: String(req.body.particulars || '').trim(), remarks: String(req.body.particulars || '').trim(),
       source: 'LEGACY_MANUAL', idempotencyKey: req.body.idempotencyKey ? String(req.body.idempotencyKey) : undefined,
       createdBy: req.user.id,
