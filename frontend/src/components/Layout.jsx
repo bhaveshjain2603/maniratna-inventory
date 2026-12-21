@@ -61,7 +61,6 @@ const Layout = () => {
     { label: 'Ledger', icon: <LedgerIcon />, path: '/ledger/sales', children: [
       { label: 'Sales Ledger', path: '/ledger/sales' },
       { label: 'Purchase Ledger', path: '/ledger/purchase' },
-      { label: 'Opening Balances', path: '/ledger/opening-balances' },
     ] },
     { label: 'Reports', icon: <AssessmentIcon />, path: '/reports' },
   ];

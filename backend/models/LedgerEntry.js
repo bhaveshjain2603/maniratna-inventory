@@ -28,6 +28,22 @@ const ledgerEntrySchema = new mongoose.Schema({
   confirmedAt: Date,
 }, { timestamps: true });
 
+ledgerEntrySchema.pre('validate', function validateLedgerDirection() {
+  if (this.ledgerType === 'SALES' && this.partyType !== 'CUSTOMER') {
+    this.invalidate('partyType', 'Sales ledger entries must reference a customer');
+  }
+  if (this.ledgerType === 'PURCHASE' && this.partyType !== 'FACTORY') {
+    this.invalidate('partyType', 'Purchase ledger entries must reference a factory');
+  }
+  const receivedValues = Number(this.receivedFineWeight || 0) !== 0 || Number(this.receivedStoneAmount || 0) !== 0;
+  const issuedValues = Number(this.issuedFineWeight || 0) !== 0 || Number(this.issuedStoneAmount || 0) !== 0;
+  if (this.entryType === 'RECEIVED' && issuedValues) this.invalidate('issuedFineWeight', 'Received entries cannot include issued amounts');
+  if (this.entryType === 'ISSUED' && receivedValues) this.invalidate('receivedFineWeight', 'Issued entries cannot include received amounts');
+  if (this.entryType === 'OPENING_BALANCE' && (receivedValues || issuedValues)) {
+    this.invalidate('entryType', 'Opening balances must use opening balance fields');
+  }
+});
+
 ledgerEntrySchema.index({ ledgerType: 1, partyType: 1, partyId: 1, transactionDate: 1, createdAt: 1, _id: 1 });
 ledgerEntrySchema.index({ referenceType: 1, referenceId: 1, entryType: 1 }, { unique: true, partialFilterExpression: { referenceId: { $type: 'objectId' } } });
 ledgerEntrySchema.index({ ledgerType: 1, partyId: 1, periodKey: 1, entryType: 1 }, { unique: true, partialFilterExpression: { entryType: 'OPENING_BALANCE', status: 'Posted' } });

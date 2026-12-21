@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import api from '../utils/api';
 
@@ -12,6 +13,7 @@ const OpeningBalancesPage = () => {
   const [ledgerType, setLedgerType] = useState('SALES');
   const [parties, setParties] = useState([]);
   const [entries, setEntries] = useState([]);
+  const [cutoverDate, setCutoverDate] = useState(null);
   const [form, setForm] = useState({ partyId: '', effectiveDate: today(), openingFineWeight: '0', openingStoneAmount: '0', sourceReference: '', remarks: '' });
   const [editingId, setEditingId] = useState('');
   const [saving, setSaving] = useState(false);
@@ -27,6 +29,7 @@ const OpeningBalancesPage = () => {
   useEffect(() => {
     loadEntries().catch(() => toast.error('Unable to load opening balances'));
     loadParties().catch(() => toast.error('Unable to load parties'));
+    api.get('/ledger/config').then((response) => setCutoverDate(response.data.cutoverDate)).catch(() => {});
   }, []);
   useEffect(() => {
     loadParties(ledgerType).catch(() => toast.error('Unable to load parties'));
@@ -76,7 +79,8 @@ const OpeningBalancesPage = () => {
     }
   };
   return <div className="space-y-5">
-    <header><p className="text-sm text-gray-500">Ledger migration</p><h1 className="text-2xl font-bold text-matte-black">Opening balances</h1></header>
+    <header className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-sm text-gray-500">Ledger migration</p><h1 className="text-2xl font-bold text-matte-black">Opening balances</h1></div><div className="flex gap-2 text-sm"><Link to="/ledger/sales" className="rounded-lg border px-3 py-2">Sales Ledger</Link><Link to="/ledger/purchase" className="rounded-lg border px-3 py-2">Purchase Ledger</Link></div></header>
+    <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-gray-700">Configured application cutover date: {cutoverDate ? new Date(cutoverDate).toLocaleDateString('en-IN') : 'Not configured'}.</p>
     <section className="rounded-xl bg-white p-5 shadow-sm">
       <h2 className="mb-4 text-lg font-semibold">Initialize a ledger</h2>
       <form onSubmit={saveDraft} className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -85,7 +89,7 @@ const OpeningBalancesPage = () => {
         <label className="text-sm">Effective date<input required type="date" value={form.effectiveDate} onChange={(event) => setForm({ ...form, effectiveDate: event.target.value })} className="mt-1 w-full rounded-lg border p-2.5"/></label>
         <label className="text-sm">Opening Fine Weight (g)<input required type="number" step="0.001" value={form.openingFineWeight} onChange={(event) => setForm({ ...form, openingFineWeight: event.target.value })} className="mt-1 w-full rounded-lg border p-2.5"/></label>
         <label className="text-sm">Opening Stone Amount (₹)<input required type="number" step="0.01" value={form.openingStoneAmount} onChange={(event) => setForm({ ...form, openingStoneAmount: event.target.value })} className="mt-1 w-full rounded-lg border p-2.5"/></label>
-        <label className="text-sm">Source reference<input value={form.sourceReference} onChange={(event) => setForm({ ...form, sourceReference: event.target.value })} className="mt-1 w-full rounded-lg border p-2.5" placeholder="Excel ledger or migration note"/></label>
+        <label className="text-sm">Source reference<input value={form.sourceReference} onChange={(event) => setForm({ ...form, sourceReference: event.target.value })} className="mt-1 w-full rounded-lg border p-2.5" placeholder="Workbook/source reference or migration note"/></label>
         <label className="text-sm md:col-span-2 xl:col-span-3">Remarks<textarea rows={2} value={form.remarks} onChange={(event) => setForm({ ...form, remarks: event.target.value })} className="mt-1 w-full rounded-lg border p-2.5"/></label>
         <div className="flex gap-2 md:col-span-2 xl:col-span-3"><button disabled={saving} className="rounded-lg border border-matte-black px-4 py-2 font-semibold">{saving ? 'Saving…' : editingId ? 'Save Draft Changes' : 'Save Draft'}</button>{editingId && <button type="button" onClick={clearForm} className="rounded-lg border px-4 py-2">Cancel edit</button>}</div>
       </form>

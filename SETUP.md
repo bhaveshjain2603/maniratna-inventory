@@ -54,6 +54,9 @@ PORT=5000
 
 # Node Environment
 NODE_ENV=development
+
+# Optional ledger cutover date, in ISO format
+LEDGER_CUTOVER_DATE=2027-01-01
 ```
 
 ### Frontend Setup

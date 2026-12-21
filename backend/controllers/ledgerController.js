@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import Customer from '../models/Customer.js';
 import Factory from '../models/Factory.js';
 import LedgerEntry from '../models/LedgerEntry.js';
+import LedgerReconciliation from '../models/LedgerReconciliation.js';
 import { calculateLedgerBalance } from '../utils/ledgerBalance.js';
 
 const roundWeight = (value) => Number(Number(value || 0).toFixed(3));
@@ -16,6 +17,10 @@ const partyConfig = (ledgerType) => ledgerType === 'SALES'
   : { partyType: 'FACTORY', Model: Factory };
 const validLedgerType = (value) => ['SALES', 'PURCHASE'].includes(value);
 const validId = (value) => mongoose.Types.ObjectId.isValid(value);
+const configuredCutoverDate = () => {
+  const date = process.env.LEDGER_CUTOVER_DATE ? new Date(process.env.LEDGER_CUTOVER_DATE) : null;
+  return date && !Number.isNaN(date.getTime()) ? date : null;
+};
 const getPostedEntries = (filter) => LedgerEntry.find({ ...filter, status: 'Posted' })
   .sort({ transactionDate: 1, createdAt: 1, _id: 1 });
 
@@ -65,7 +70,7 @@ export const getLedgerParties = async (req, res) => {
     });
     const search = String(req.query.search || '').trim().toLowerCase();
     const filtered = search ? result.filter((party) => party.name.toLowerCase().includes(search)) : result;
-    res.json({ parties: filtered });
+    res.json({ parties: filtered, cutoverDate: configuredCutoverDate() });
   } catch {
     res.status(500).json({ message: 'Unable to load ledger parties' });
   }
@@ -93,6 +98,12 @@ export const getPartyLedger = async (req, res) => {
       return { ...entry, fineWeightBalance: balance.fineWeight, stoneAmountBalance: balance.stoneAmount };
     });
     const current = withBalances.at(-1) || calculateLedgerBalance(baseRows);
+    const totals = baseRows.filter((entry) => entry.source === 'LEGACY_MANUAL').reduce((sum, entry) => ({
+      receivedFineWeight: roundWeight(sum.receivedFineWeight + Number(entry.receivedFineWeight || 0)),
+      issuedFineWeight: roundWeight(sum.issuedFineWeight + Number(entry.issuedFineWeight || 0)),
+      receivedStoneAmount: roundMoney(sum.receivedStoneAmount + Number(entry.receivedStoneAmount || 0)),
+      issuedStoneAmount: roundMoney(sum.issuedStoneAmount + Number(entry.issuedStoneAmount || 0)),
+    }), { receivedFineWeight: 0, issuedFineWeight: 0, receivedStoneAmount: 0, issuedStoneAmount: 0 });
     const startDate = parseDateFilter({ startDate: req.query.startDate });
     const endDate = parseDateFilter({ endDate: req.query.endDate });
     const reference = String(req.query.reference || '').trim().toLowerCase();
@@ -111,7 +122,9 @@ export const getPartyLedger = async (req, res) => {
       openingStoneAmount: Number(opening?.openingStoneAmount || 0),
       fineWeightBalance: current.fineWeight,
       stoneAmountBalance: current.stoneAmount,
+      totals,
       ledgerPeriod: opening?.periodKey || periodFor(current?.transactionDate || new Date()),
+      cutoverDate: configuredCutoverDate(),
       entries: filtered.slice((page - 1) * limit, page * limit),
       total: filtered.length,
       page,
@@ -122,7 +135,11 @@ export const getPartyLedger = async (req, res) => {
   }
 };
 
-const createManualEntry = async (req, res, ledgerType, entryType) => {
+export const getLedgerConfig = (_req, res) => {
+  res.json({ cutoverDate: configuredCutoverDate() });
+};
+
+const createManualEntry = async (req, res, ledgerType, entryType, source) => {
   const { partyType, Model } = partyConfig(ledgerType);
   const partyId = req.body.partyId;
   if (!validId(partyId)) return res.status(400).json({ message: 'Select a valid party' });
@@ -139,13 +156,14 @@ const createManualEntry = async (req, res, ledgerType, entryType) => {
     const received = entryType === 'RECEIVED';
     const entry = await LedgerEntry.create({
       ledgerType, partyType, partyId, partyNameSnapshot: party.name, entryType,
-      transactionDate, referenceType: 'MANUAL', referenceNumber: String(req.body.referenceNumber || '').trim(),
+      transactionDate, referenceType: source, referenceNumber: String(req.body.referenceNumber || '').trim(),
       receivedFineWeight: received ? roundWeight(fine) : 0,
       issuedFineWeight: received ? 0 : roundWeight(fine),
       receivedStoneAmount: received ? roundMoney(amount) : 0,
       issuedStoneAmount: received ? 0 : roundMoney(amount),
       particulars: String(req.body.particulars || '').trim(),
       idempotencyKey: req.body.idempotencyKey ? String(req.body.idempotencyKey) : undefined,
+      source,
       createdBy: req.user.id,
     });
     res.status(201).json({ entry });
@@ -154,8 +172,47 @@ const createManualEntry = async (req, res, ledgerType, entryType) => {
   }
 };
 
-export const createSalesReceipt = (req, res) => createManualEntry(req, res, 'SALES', 'RECEIVED');
-export const createPurchaseSettlement = (req, res) => createManualEntry(req, res, 'PURCHASE', 'ISSUED');
+export const createSalesReceipt = (req, res) => createManualEntry(req, res, 'SALES', 'RECEIVED', 'MANUAL_RECEIPT');
+export const createPurchaseSettlement = (req, res) => createManualEntry(req, res, 'PURCHASE', 'ISSUED', 'MANUAL_SETTLEMENT');
+export const createSalesHistoricalEntry = (req, res) => createHistoricalEntry(req, res, 'SALES');
+export const createPurchaseHistoricalEntry = (req, res) => createHistoricalEntry(req, res, 'PURCHASE');
+
+const createHistoricalEntry = async (req, res, ledgerType) => {
+  const entryType = String(req.body.entryType || '');
+  if (!['RECEIVED', 'ISSUED'].includes(entryType)) return res.status(400).json({ message: 'Select RECEIVED or ISSUED' });
+  const { partyType, Model } = partyConfig(ledgerType);
+  const partyId = req.body.partyId;
+  const transactionDate = new Date(req.body.transactionDate);
+  const receivedFineWeight = Number(req.body.receivedFineWeight || 0);
+  const issuedFineWeight = Number(req.body.issuedFineWeight || 0);
+  const receivedStoneAmount = Number(req.body.receivedStoneAmount || 0);
+  const issuedStoneAmount = Number(req.body.issuedStoneAmount || 0);
+  if (!validId(partyId)) return res.status(400).json({ message: 'Select a valid party' });
+  if (Number.isNaN(transactionDate.getTime())) return res.status(400).json({ message: 'Transaction date is required' });
+  const values = [receivedFineWeight, issuedFineWeight, receivedStoneAmount, issuedStoneAmount];
+  if (!values.every((value) => Number.isFinite(value) && value >= 0)) return res.status(400).json({ message: 'Amounts must be zero or positive' });
+  const isReceived = entryType === 'RECEIVED';
+  if ((isReceived && (issuedFineWeight !== 0 || issuedStoneAmount !== 0)) || (!isReceived && (receivedFineWeight !== 0 || receivedStoneAmount !== 0))) return res.status(400).json({ message: 'Only values for the selected transaction direction can be entered' });
+  if (isReceived ? receivedFineWeight === 0 && receivedStoneAmount === 0 : issuedFineWeight === 0 && issuedStoneAmount === 0) return res.status(400).json({ message: 'Enter a positive fine weight or stone amount' });
+  try {
+    const party = await Model.findById(partyId).lean();
+    if (!party) return res.status(404).json({ message: 'Party not found' });
+    const entry = await LedgerEntry.create({
+      ledgerType, partyType, partyId, partyNameSnapshot: party.name, entryType, status: 'Posted',
+      transactionDate, referenceType: 'LEGACY_MANUAL', referenceNumber: String(req.body.referenceNumber || '').trim(),
+      receivedFineWeight: isReceived ? roundWeight(receivedFineWeight) : 0,
+      issuedFineWeight: isReceived ? 0 : roundWeight(issuedFineWeight),
+      receivedStoneAmount: isReceived ? roundMoney(receivedStoneAmount) : 0,
+      issuedStoneAmount: isReceived ? 0 : roundMoney(issuedStoneAmount),
+      particulars: String(req.body.particulars || '').trim(), remarks: String(req.body.particulars || '').trim(),
+      source: 'LEGACY_MANUAL', idempotencyKey: req.body.idempotencyKey ? String(req.body.idempotencyKey) : undefined,
+      createdBy: req.user.id,
+    });
+    res.status(201).json({ entry });
+  } catch (error) {
+    res.status(error.code === 11000 ? 409 : 500).json({ message: error.code === 11000 ? 'This historical entry was already saved' : 'Unable to save historical ledger entry' });
+  }
+};
 
 export const createOpeningBalance = async (req, res) => {
   try {
@@ -173,7 +230,7 @@ export const createOpeningBalance = async (req, res) => {
       ledgerType, partyType, partyId, partyNameSnapshot: party.name, entryType: 'OPENING_BALANCE', status: 'Draft',
       transactionDate: date, periodKey: periodFor(date), openingFineWeight: roundWeight(fine), openingStoneAmount: roundMoney(amount),
       referenceType: 'OPENING_BALANCE', referenceNumber: String(req.body.sourceReference || '').trim(),
-      particulars: String(req.body.remarks || '').trim(), remarks: String(req.body.remarks || '').trim(), source: 'MIGRATION', createdBy: req.user.id,
+      particulars: String(req.body.remarks || '').trim(), remarks: String(req.body.remarks || '').trim(), source: 'OPENING_BALANCE', createdBy: req.user.id,
     });
     res.status(201).json({ entry });
   } catch (error) {
@@ -249,7 +306,7 @@ export const postSalesVoucher = async (voucher, userId, session) => {
     transactionDate: voucher.voucherDate, referenceType: 'SALES_VOUCHER', referenceId: voucher._id,
     referenceNumber: voucher.voucherNumber, issuedFineWeight: roundWeight(voucher.totals?.totalFineWeight),
     issuedStoneAmount: roundMoney(voucher.totals?.totalStoneAmount), particulars: 'Sales voucher',
-    source: 'AUTOMATIC', createdBy: userId,
+    source: 'AUTO_VOUCHER', createdBy: userId,
   }], { session });
 };
 
@@ -264,6 +321,81 @@ export const reverseSalesVoucher = async (voucher, userId, session) => {
     transactionDate: new Date(), referenceType: 'SALES_VOUCHER_REVERSAL', referenceId: voucher._id,
     referenceNumber: voucher.voucherNumber, receivedFineWeight: original.issuedFineWeight,
     receivedStoneAmount: original.issuedStoneAmount, particulars: 'Sales voucher cancellation reversal',
-    source: 'AUTOMATIC', reversedEntryId: original._id, createdBy: userId,
+    source: 'REVERSAL', reversedEntryId: original._id, createdBy: userId,
   }], { session });
+};
+
+export const reverseLedgerEntry = async (req, res) => {
+  try {
+    if (!validId(req.params.id)) return res.status(400).json({ message: 'Invalid ledger entry ID' });
+    const original = await LedgerEntry.findOne({ _id: req.params.id, status: 'Posted' });
+    if (!original) return res.status(404).json({ message: 'Posted ledger entry not found' });
+    if (original.entryType === 'REVERSAL') return res.status(400).json({ message: 'A reversal entry cannot be reversed directly' });
+    const prior = await LedgerEntry.findOne({ entryType: 'REVERSAL', reversedEntryId: original._id });
+    if (prior) return res.status(409).json({ message: 'This ledger entry has already been reversed' });
+    const transactionDate = req.body.transactionDate ? new Date(req.body.transactionDate) : new Date();
+    if (Number.isNaN(transactionDate.getTime())) return res.status(400).json({ message: 'Enter a valid reversal date' });
+    const entry = await LedgerEntry.create({
+      ledgerType: original.ledgerType, partyType: original.partyType, partyId: original.partyId,
+      partyNameSnapshot: original.partyNameSnapshot, entryType: 'REVERSAL', status: 'Posted',
+      transactionDate, referenceType: 'LEDGER_REVERSAL', referenceId: original._id,
+      referenceNumber: original.referenceNumber,
+      receivedFineWeight: original.entryType === 'OPENING_BALANCE'
+        ? Math.max(-Number(original.openingFineWeight || 0), 0) : original.issuedFineWeight,
+      issuedFineWeight: original.entryType === 'OPENING_BALANCE'
+        ? Math.max(Number(original.openingFineWeight || 0), 0) : original.receivedFineWeight,
+      receivedStoneAmount: original.entryType === 'OPENING_BALANCE'
+        ? Math.max(-Number(original.openingStoneAmount || 0), 0) : original.issuedStoneAmount,
+      issuedStoneAmount: original.entryType === 'OPENING_BALANCE'
+        ? Math.max(Number(original.openingStoneAmount || 0), 0) : original.receivedStoneAmount,
+      particulars: String(req.body.remarks || `Reversal of ${original.referenceNumber || 'ledger entry'}`).trim(),
+      remarks: String(req.body.remarks || '').trim(), source: 'REVERSAL',
+      reversedEntryId: original._id, createdBy: req.user.id,
+    });
+    res.status(201).json({ entry });
+  } catch (error) {
+    res.status(error.code === 11000 ? 409 : 500).json({ message: error.code === 11000 ? 'This ledger entry has already been reversed' : 'Unable to reverse ledger entry' });
+  }
+};
+
+export const createReconciliation = async (req, res) => {
+  try {
+    const { ledgerType, partyId } = req.body;
+    if (!validLedgerType(ledgerType) || !validId(partyId)) return res.status(400).json({ message: 'Select a valid ledger and party' });
+    const { partyType, Model } = partyConfig(ledgerType);
+    const party = await Model.findById(partyId).lean();
+    if (!party) return res.status(404).json({ message: 'Party not found' });
+    const entries = (await getPostedEntries({ ledgerType, partyType, partyId })).map((entry) => entry.toObject());
+    const opening = [...entries].reverse().find((entry) => entry.entryType === 'OPENING_BALANCE');
+    const active = opening ? [opening, ...entries.filter((entry) => entry._id.toString() !== opening._id.toString() && new Date(entry.transactionDate) >= new Date(opening.transactionDate))] : entries;
+    const balance = calculateLedgerBalance(active);
+    const comparedFineWeight = Number(req.body.comparedFineWeight);
+    const comparedStoneAmount = Number(req.body.comparedStoneAmount);
+    if (!Number.isFinite(comparedFineWeight) || !Number.isFinite(comparedStoneAmount)) return res.status(400).json({ message: 'Enter both comparison balances' });
+    const fineWeightDifference = roundWeight(balance.fineWeight - comparedFineWeight);
+    const stoneAmountDifference = roundMoney(balance.stoneAmount - comparedStoneAmount);
+    const record = await LedgerReconciliation.create({
+      ledgerType, partyType, partyId, partyNameSnapshot: party.name,
+      applicationFineWeight: balance.fineWeight, applicationStoneAmount: balance.stoneAmount,
+      comparedFineWeight: roundWeight(comparedFineWeight), comparedStoneAmount: roundMoney(comparedStoneAmount),
+      fineWeightDifference, stoneAmountDifference,
+      status: fineWeightDifference === 0 && stoneAmountDifference === 0 ? 'MATCHED' : 'DIFFERENCE FOUND',
+      remarks: String(req.body.remarks || '').trim(), reconciledBy: req.user.id, reconciledAt: new Date(),
+    });
+    res.status(201).json({ reconciliation: record });
+  } catch {
+    res.status(500).json({ message: 'Unable to save reconciliation' });
+  }
+};
+
+export const getPartyReconciliations = async (req, res) => {
+  try {
+    const { partyType, partyId } = req.params;
+    const ledgerType = partyType === 'CUSTOMER' ? 'SALES' : partyType === 'FACTORY' ? 'PURCHASE' : '';
+    if (!ledgerType || !validId(partyId)) return res.status(400).json({ message: 'Invalid party type or ID' });
+    const reconciliations = await LedgerReconciliation.find({ ledgerType, partyType, partyId }).sort({ reconciledAt: -1 });
+    res.json({ reconciliations });
+  } catch {
+    res.status(500).json({ message: 'Unable to load reconciliation history' });
+  }
 };
