@@ -13,14 +13,17 @@ import {
   Security as SecurityIcon,
   ConfirmationNumber as VoucherIcon,
   Factory as FactoryIcon,
+  AccountBalance as LedgerIcon,
+  ExpandMore as ExpandMoreIcon,
 } from '@mui/icons-material';
 
 const Layout = () => {
+  const { pathname } = useLocation();
   const [isMobile, setIsMobile] = useState(window.innerWidth < 1024);
   const [sidebarOpen, setSidebarOpen] = useState(window.innerWidth >= 1024);
+  const [ledgerOpen, setLedgerOpen] = useState(pathname.startsWith('/ledger'));
   const { logout, user } = useAuth();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
   const contentRef = useRef(null);
   const navRef = useRef(null);
 
@@ -40,6 +43,7 @@ const Layout = () => {
   useEffect(() => {
     if (contentRef.current) contentRef.current.scrollTop = 0;
     if (navRef.current) navRef.current.scrollTop = 0;
+    if (pathname.startsWith('/ledger')) setLedgerOpen(true);
   }, [pathname]);
 
   const handleLogout = () => {
@@ -54,6 +58,11 @@ const Layout = () => {
     { label: 'Transactions', icon: <ReceiptIcon />, path: '/transactions' },
     { label: 'Voucher', icon: <VoucherIcon />, path: '/vouchers' },
     { label: 'Factory', icon: <FactoryIcon />, path: '/factory' },
+    { label: 'Ledger', icon: <LedgerIcon />, path: '/ledger/sales', children: [
+      { label: 'Sales Ledger', path: '/ledger/sales' },
+      { label: 'Purchase Ledger', path: '/ledger/purchase' },
+      { label: 'Opening Balances', path: '/ledger/opening-balances' },
+    ] },
     { label: 'Reports', icon: <AssessmentIcon />, path: '/reports' },
   ];
 
@@ -95,16 +104,29 @@ const Layout = () => {
 
         <nav ref={navRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           <div className="space-y-1 p-2 md:space-y-2 md:p-4">
-            {navItems.map((item) => (
+            {navItems.map((item) => item.children ? (
+              <div key={item.label}>
+                <button
+                  type="button"
+                  onClick={() => setLedgerOpen((open) => !open)}
+                  aria-expanded={ledgerOpen}
+                  className="flex w-full items-center space-x-3 rounded-lg p-2 text-left text-xs transition hover:bg-gray-700 md:space-x-4 md:p-3 md:text-sm"
+                >
+                  <span className="flex-shrink-0 text-gold text-sm md:text-lg">{item.icon}</span>
+                  {sidebarOpen && <><span className="flex-1 whitespace-nowrap">{item.label}</span><ExpandMoreIcon className={ledgerOpen ? 'rotate-180 transition' : 'transition'} /></>}
+                </button>
+                {sidebarOpen && ledgerOpen && <div className="ml-7 space-y-1 border-l border-gray-600 pl-3">
+                  {item.children.map((child) => <Link key={child.path} to={child.path} onClick={() => isMobile && setSidebarOpen(false)} className={`block rounded-lg px-3 py-2 text-xs transition hover:bg-gray-700 md:text-sm ${pathname === child.path ? 'bg-gray-700 text-white' : 'text-gray-300'}`}>{child.label}</Link>)}
+                </div>}
+              </div>
+            ) : (
               <Link
                 key={item.path}
                 to={item.path}
                 onClick={() => isMobile && setSidebarOpen(false)}
                 className="flex items-center space-x-3 rounded-lg p-2 text-xs transition hover:bg-gray-700 md:space-x-4 md:p-3 md:text-sm"
               >
-                <span className="flex-shrink-0 text-gold text-sm md:text-lg">
-                  {item.icon}
-                </span>
+                <span className="flex-shrink-0 text-gold text-sm md:text-lg">{item.icon}</span>
                 {sidebarOpen && <span className="whitespace-nowrap">{item.label}</span>}
               </Link>
             ))}

@@ -29,6 +29,8 @@ import VoucherDetailPage from "./pages/VoucherDetailPage";
 import FactoryVoucherHistoryPage from "./pages/FactoryVoucherHistoryPage";
 import FactoryVoucherCreatePage from "./pages/FactoryVoucherCreatePage";
 import FactoryVoucherDetailPage from "./pages/FactoryVoucherDetailPage";
+import LedgerPage from "./pages/LedgerPage";
+import OpeningBalancesPage from "./pages/OpeningBalancesPage";
 
 function App() {
   return (
@@ -84,6 +86,9 @@ function App() {
             <Route path="factory/:id/edit" element={<FactoryVoucherCreatePage />} />
             <Route path="factory/:id" element={<FactoryVoucherDetailPage />} />
             <Route path="reports" element={<ReportsPage />} />
+            <Route path="ledger/sales" element={<LedgerPage ledgerType="SALES" />} />
+            <Route path="ledger/purchase" element={<LedgerPage ledgerType="PURCHASE" />} />
+            <Route path="ledger/opening-balances" element={<OpeningBalancesPage />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />
