@@ -32,6 +32,7 @@ const productSchema = new mongoose.Schema(
         'Bracelets',
         'Chain',
         'Baby Bangle',
+        'Pendant',
         'Other'
       ],
     },
