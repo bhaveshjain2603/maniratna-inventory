@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react";
+import React, { useState } from "react";
 import toast from "react-hot-toast";
 import { useNavigate } from "react-router-dom";
 import api from "../utils/api";
@@ -8,17 +8,14 @@ const AddProductPage = () => {
   const [entryMode, setEntryMode] = useState(null); // 'manual' or 'barcode'
   const [formData, setFormData] = useState({
     productCode: "",
-    barcode: "",
     category: "",
     weight: { gross: "", stone: "", tag: "" },
     notes: "",
   });
-  const [scannedBarcode, setScannedBarcode] = useState("");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const navigate = useNavigate();
-  const scanInputRef = useRef(null);
 
   const categories = [
     "Earrings",
@@ -92,7 +89,6 @@ const AddProductPage = () => {
 
       const response = await api.post("/products", {
         productCode: formData.productCode,
-        barcode: formData.barcode,
         category: formData.category,
         weight: {
           gross: parseFloat(formData.weight.gross),
@@ -135,29 +131,14 @@ const AddProductPage = () => {
     formData.weight.tag,
   );
 
-  const handleBarcodeInput = (e) => {
-    const code = e.target.value;
-    setScannedBarcode(code);
-
-    if (code.length > 3) {
-      // Auto-fill barcode field
-      setFormData((prev) => ({
-        ...prev,
-        barcode: code,
-      }));
-    }
-  };
-
   const resetForm = () => {
     setEntryMode(null);
     setFormData({
       productCode: "",
-      barcode: "",
       category: "",
       weight: { gross: "", stone: "", tag: "" },
       notes: "",
     });
-    setScannedBarcode("");
     setError("");
   };
 
@@ -272,39 +253,6 @@ const AddProductPage = () => {
         onSubmit={handleSubmit}
         className="bg-white rounded-lg shadow p-4 md:p-8 space-y-4 md:space-y-6"
       >
-        {/* Barcode Scanning Input (Hidden for Desktop Scanner) */}
-        {/* {entryMode === 'barcode' && (
-          <div className="hidden">
-            <input
-              ref={scanInputRef}
-              type="text"
-              value={scannedBarcode}
-              onChange={handleBarcodeInput}
-              placeholder="Scanner input"
-              autoFocus
-            />
-          </div>
-        )} */}
-
-        {/* Barcode Entry Instructions */}
-        {/* {entryMode === 'barcode' && (
-          <div className="bg-blue-50 border border-blue-200 p-3 md:p-4 rounded-lg">
-            <p className="text-blue-700 font-semibold mb-2 text-xs md:text-sm">📱 Barcode Scanning Active</p>
-            <p className="text-blue-600 text-xs md:text-sm mb-2">
-              {formData.barcode
-                ? `✓ Barcode scanned: ${formData.barcode}`
-                : 'Click button or connect USB scanner to read barcode'}
-            </p>
-            <button
-              type="button"
-              onClick={() => scanInputRef.current?.focus()}
-              className="w-full md:w-auto bg-blue-600 text-white font-semibold px-3 md:px-4 py-2 rounded-lg hover:bg-blue-700 transition text-xs md:text-sm"
-            >
-              🔄 Activate Scanner
-            </button>
-          </div>
-        )} */}
-
         {/* Product Code */}
         <div>
           <label className="block text-xs md:text-sm font-medium text-gray-700 mb-1 md:mb-2">
@@ -319,23 +267,6 @@ const AddProductPage = () => {
             className="w-full px-3 md:px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-gold focus:border-transparent text-xs md:text-sm"
             required
           />
-        </div>
-
-        <div>
-          <label className="block text-xs md:text-sm font-medium text-gray-700 mb-1 md:mb-2">
-            Tag Barcode (optional)
-          </label>
-          <input
-            type="text"
-            name="barcode"
-            value={formData.barcode || ""}
-            onChange={handleChange}
-            placeholder="Scan or enter the barcode printed on the tag"
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-xs focus:border-transparent focus:ring-2 focus:ring-gold md:px-4 md:text-sm"
-          />
-          <p className="mt-1 text-xs text-gray-500">
-            Use this when the barcode value differs from the printed Product Code.
-          </p>
         </div>
 
         {/* Category */}
