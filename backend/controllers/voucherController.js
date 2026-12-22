@@ -10,7 +10,6 @@ import {
   fineWeightUnits,
   totalFineWeightFromItems,
 } from "../utils/fineWeight.js";
-import { postSalesVoucher, reverseSalesVoucher } from "./ledgerController.js";
 
 const bulkCategories = new Set([
   "Earrings (Without Tag)",
@@ -589,7 +588,6 @@ export const finalizeVoucher = async (req, res) => {
           { session },
         );
       }
-      await postSalesVoucher(createdVoucher, userId(req), session);
     });
     res
       .status(201)
@@ -761,7 +759,6 @@ export const cancelVoucher = async (req, res) => {
       voucher.status = "Cancelled";
       voucher.cancelledAt = new Date();
       voucher.cancellationReason = reason;
-      await reverseSalesVoucher(voucher, userId(req), session);
       updated = await voucher.save({ session });
     });
     const [voucher] = await hydrateVoucherStoneWeights([updated]);
