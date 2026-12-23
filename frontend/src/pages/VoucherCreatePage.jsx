@@ -127,6 +127,7 @@ const VoucherCreatePage = () => {
             ? item.grossWeight - item.stoneWeight
             : item.grossWeight;
           const rate = stoneLess ? num(item.stoneRate) : 0;
+          const fineUnits = fineWeightUnits(round(net, 3), num(item.percentage));
           return {
             count: sum.count + 1,
             gross: round(sum.gross + item.grossWeight, 3),
@@ -140,8 +141,9 @@ const VoucherCreatePage = () => {
             ),
             stone: round(sum.stone + (stoneLess ? item.stoneWeight : 0), 3),
             net: round(sum.net + net, 3),
-            fineUnits:
-              sum.fineUnits + fineWeightUnits(round(net, 3), num(item.percentage)),
+            fineUnits: sum.fineUnits + fineUnits,
+            plainFineUnits: sum.plainFineUnits + (item.stoneWeight > 0 ? 0 : fineUnits),
+            stoneFineUnits: sum.stoneFineUnits + (item.stoneWeight > 0 ? fineUnits : 0),
             amount: round(
               sum.amount + (stoneLess ? item.stoneWeight * rate : 0),
               2,
@@ -156,6 +158,8 @@ const VoucherCreatePage = () => {
           stone: 0,
           net: 0,
           fineUnits: 0,
+          plainFineUnits: 0,
+          stoneFineUnits: 0,
           amount: 0,
         },
       ),
@@ -694,6 +698,8 @@ const VoucherCreatePage = () => {
             : []),
           ["Net weight", `${totals.net.toFixed(3)} g`],
           ["Fine weight", `${fineTotal.toFixed(3)} g`],
+          ["Total Fine Weight (Plain Items)", `${fineWeightFromUnits(totals.plainFineUnits).toFixed(3)} g`],
+          ["Total Fine Weight (Stone Items)", `${fineWeightFromUnits(totals.stoneFineUnits).toFixed(3)} g`],
           ...(stoneLess
             ? [["Stone amount", `₹${totals.amount.toFixed(2)}`]]
             : []),
