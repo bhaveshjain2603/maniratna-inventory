@@ -23,9 +23,9 @@ export const grossWeightByItemType = (items = []) => {
     stone: units.stone / 1000,
   };
 };
-export const fineWeightByItemType = (items = [], { roundedItems = false } = {}) => {
+export const fineWeightByItemType = (items = []) => {
   const units = items.reduce((sum, item) => {
-    const fineUnits = roundedItems || item.percentage == null
+    const fineUnits = item.percentage == null
       ? Math.round(Number(item.fineWeight || 0) * 1000) * 10000
       : fineWeightUnits(item.netWeight ?? item.grossWeight ?? 0, item.percentage);
     if (Number(item.stoneWeight || 0) > 0) sum.stone += fineUnits;

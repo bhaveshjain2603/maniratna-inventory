@@ -70,9 +70,10 @@ const FactoryVoucherCreatePage = () => {
 
   const factory = factories.find((entry) => entry._id === factoryId);
   const orderedItems = useMemo(() => [...items].sort((a, b) => Number(a.stoneWeight > 0) - Number(b.stoneWeight > 0)), [items]);
-  const totals = useMemo(() => items.reduce((sum, item) => {
+  const totals = useMemo(() => {
+    const sums = items.reduce((sum, item) => {
     const net = stoneLess ? item.netWeight : item.grossWeight;
-    const fine = item.percentage === '' ? 0 : fineWeightFromUnits(fineWeightUnits(round(net), num(item.percentage)));
+    const fine = item.percentage === '' ? 0 : fineWeightUnits(round(net), num(item.percentage));
     return {
       products: sum.products + 1,
       gross: round(sum.gross + item.grossWeight),
@@ -80,12 +81,14 @@ const FactoryVoucherCreatePage = () => {
       stoneGross: round(sum.stoneGross + (item.stoneWeight > 0 ? item.grossWeight : 0)),
       stone: round(sum.stone + (stoneLess ? item.stoneWeight : 0)),
       net: round(sum.net + net),
-      fine: round(sum.fine + fine),
-      plainFine: round(sum.plainFine + (item.stoneWeight > 0 ? 0 : fine)),
-      stoneFine: round(sum.stoneFine + (item.stoneWeight > 0 ? fine : 0)),
+      fine: sum.fine + fine,
+      plainFine: sum.plainFine + (item.stoneWeight > 0 ? 0 : fine),
+      stoneFine: sum.stoneFine + (item.stoneWeight > 0 ? fine : 0),
       amount: round(sum.amount + (stoneLess ? item.stoneWeight * num(item.stoneRate) : 0), 2),
     };
-  }, { products: 0, gross: 0, plainGross: 0, stoneGross: 0, stone: 0, net: 0, fine: 0, plainFine: 0, stoneFine: 0, amount: 0 }), [items, stoneLess]);
+    }, { products: 0, gross: 0, plainGross: 0, stoneGross: 0, stone: 0, net: 0, fine: 0, plainFine: 0, stoneFine: 0, amount: 0 });
+    return { ...sums, fine: fineWeightFromUnits(sums.fine), plainFine: fineWeightFromUnits(sums.plainFine), stoneFine: fineWeightFromUnits(sums.stoneFine) };
+  }, [items, stoneLess]);
 
   const saveFactory = async (event) => {
     event.preventDefault();

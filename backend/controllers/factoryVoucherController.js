@@ -129,9 +129,10 @@ const prepareItems = async (items = [], session, excludeDraftId = null, stoneLes
     totalGrossWeight: round(sum.totalGrossWeight + item.grossWeight),
     totalStoneWeight: round(sum.totalStoneWeight + (stoneLess ? item.stoneWeight : 0)),
     totalNetWeight: round(sum.totalNetWeight + item.netWeight),
-    totalFineWeight: round(sum.totalFineWeight + item.fineWeight),
+    totalFineWeight: sum.totalFineWeight + fineWeightUnits(item.netWeight, item.percentage ?? 0),
     totalStoneAmount: round(sum.totalStoneAmount + (item.stoneAmount || 0), 2),
   }), { totalProducts: 0, totalGrossWeight: 0, totalStoneWeight: 0, totalNetWeight: 0, totalFineWeight: 0, totalStoneAmount: 0 });
+  totals.totalFineWeight = fineWeightFromUnits(totals.totalFineWeight);
   return { savedItems, totals, byId };
 };
 
@@ -259,6 +260,13 @@ export const finalizeFactoryVoucher = async (req, res) => {
   }
 };
 
+const withCurrentFineTotal = (voucher) => {
+  const units = (voucher.items || []).reduce((sum, item) => sum + (item.percentage == null
+    ? Math.round(Number(item.fineWeight || 0) * 1000) * 10000
+    : fineWeightUnits(item.netWeight ?? item.grossWeight ?? 0, item.percentage)), 0);
+  return { ...voucher, totals: { ...voucher.totals, totalFineWeight: fineWeightFromUnits(units) } };
+};
+
 export const getFactoryVouchers = async (req, res) => {
   try {
     const { search = '', status, factoryId, startDate, endDate } = req.query;
@@ -281,10 +289,10 @@ export const getFactoryVouchers = async (req, res) => {
       ];
     }
     const [vouchers, total] = await Promise.all([
-      FactoryVoucher.find(filter).sort({ voucherDate: -1, createdAt: -1 }).skip((page - 1) * limit).limit(limit),
+      FactoryVoucher.find(filter).sort({ voucherDate: -1, createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
       FactoryVoucher.countDocuments(filter),
     ]);
-    res.json({ vouchers, total, page, pages: Math.ceil(total / limit) });
+    res.json({ vouchers: vouchers.map(withCurrentFineTotal), total, page, pages: Math.ceil(total / limit) });
   } catch (error) {
     res.status(500).json({ message: 'Unable to load factory vouchers', error: error.message });
   }
@@ -293,9 +301,9 @@ export const getFactoryVouchers = async (req, res) => {
 export const getFactoryVoucher = async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ message: 'Invalid factory voucher ID' });
-    const voucher = await FactoryVoucher.findById(req.params.id);
+    const voucher = await FactoryVoucher.findById(req.params.id).lean();
     if (!voucher) return res.status(404).json({ message: 'Factory voucher not found' });
-    res.json({ voucher });
+    res.json({ voucher: withCurrentFineTotal(voucher) });
   } catch (error) {
     res.status(500).json({ message: 'Unable to load factory voucher', error: error.message });
   }

@@ -25,7 +25,7 @@ const FactoryVoucherDetailPage = () => {
     sum.stoneGross += hasStone ? gross : 0;
     return sum;
   }, { plainGross: 0, stoneGross: 0 });
-  const fineWeightBreakdown = fineWeightByItemType(voucher.items, { roundedItems: true });
+  const fineWeightBreakdown = fineWeightByItemType(voucher.items);
   return <div className="mx-auto max-w-6xl space-y-5">
     <header className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-3"><Link to="/factory" className="rounded-lg p-2 hover:bg-gray-100"><ArrowBack/></Link><div><p className="text-sm text-gray-500">Factory voucher</p><h1 className="text-2xl font-bold text-matte-black">{voucher.factoryVoucherNumber}</h1></div></div><div className="flex gap-2">{voucher.status === 'Draft' ? <Link to={`/factory/${id}/edit`} className="rounded-lg bg-matte-black px-4 py-2 text-white">Edit draft</Link> : <button onClick={() => !exportFactoryVoucherPdf(voucher) && toast.error('Allow pop-ups to print the voucher')} className="rounded-lg border px-4 py-2"><PictureAsPdf className="mr-1"/>Export PDF</button>}</div></header>
     <section className="grid gap-4 rounded-xl bg-white p-5 shadow-sm md:grid-cols-3">{[['Date', new Date(voucher.voucherDate).toLocaleDateString('en-IN')], ['Factory', voucher.factorySnapshot?.name || '—'], ['Contact', voucher.factorySnapshot?.phone || '—'], ['Address', voucher.factorySnapshot?.address || '—'], ['Status', voucher.status]].map(([label, value]) => <div key={label}><p className="text-xs text-gray-500">{label}</p><p className="font-semibold">{value}</p></div>)}</section>
