@@ -6,6 +6,7 @@ import api from "../utils/api";
 import { exportVoucherPdf } from "../utils/voucherPdf";
 import {
   grossWeightByItemType,
+  fineWeightByItemType,
   sortVoucherItemsPlainFirst,
 } from "../utils/voucherItems";
 
@@ -55,6 +56,7 @@ const VoucherDetailPage = () => {
   const stoneLess = Boolean(voucher.stoneLess);
   const totals = voucher.totals || {};
   const grossWeightBreakdown = grossWeightByItemType(voucher.items);
+  const fineWeightBreakdown = fineWeightByItemType(voucher.items);
   return (
     <div className="max-w-6xl mx-auto space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -210,6 +212,8 @@ const VoucherDetailPage = () => {
             "Total Fine Weight",
             `${Number(totals.totalFineWeight).toFixed(3)} g`,
           ],
+          ["Total Fine Weight (Plain Items)", `${fineWeightBreakdown.plain.toFixed(3)} g`],
+          ["Total Fine Weight (Stone Items)", `${fineWeightBreakdown.stone.toFixed(3)} g`],
           ...(stoneLess
             ? [
                 [
