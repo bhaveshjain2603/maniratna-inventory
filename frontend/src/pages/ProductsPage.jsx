@@ -12,6 +12,15 @@ const ProductsPage = () => {
   const navigate = useNavigate();
   const [products, setProducts] = useState([]);
   const [search, setSearch] = useState("");
+  const [tagMatches, setTagMatches] = useState(null);
+  const findTag = async () => {
+    if (!search.trim()) return;
+    try {
+      const { data } = await api.get(`/products/tag/${encodeURIComponent(search.trim())}`);
+      if (data.products.length === 1) navigate(`/products/${data.products[0]._id}/edit`);
+      else setTagMatches(data.products);
+    } catch (error) { setTagMatches([]); }
+  };
   const [category, setCategory] = useState("");
   const [status, setStatus] = useState("");
   const [grossWeightBucket, setGrossWeightBucket] = useState("");
@@ -112,6 +121,19 @@ const ProductsPage = () => {
 
   return (
     <div className="space-y-4 md:space-y-6">
+      {tagMatches && <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+        <section role="dialog" aria-modal="true" className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-5">
+          <h2 className="text-lg font-bold">Matching inventory items</h2>
+          {!tagMatches.length && <p className="my-3 text-sm">No exact tag match found.</p>}
+          <div className="my-3 space-y-2">{tagMatches.map((product) => <button key={product._id} type="button"
+            onClick={() => navigate(`/products/${product._id}/edit`)} className="block w-full rounded-lg border p-3 text-left">
+            <span className="font-semibold">{product.productCode} · {product.category}</span>
+            <span className="block text-sm">Tag {product.factoryTagNumber || product.productCode} · Gross {formatWeight(product.weight?.gross)} g · Stone {formatWeight(product.weight?.stone)} g · Net {formatWeight(product.weight?.net)} g</span>
+            <span className="text-xs text-gray-500">{product.status}</span>
+          </button>)}</div>
+          <button type="button" onClick={() => setTagMatches(null)} className="rounded border px-3 py-2">Close</button>
+        </section>
+      </div>}
       {showDeleteModal && selectedProduct && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md">
@@ -240,6 +262,7 @@ const ProductsPage = () => {
           placeholder="Search code, barcode..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); findTag(); } }}
           className="px-3 md:px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-gold focus:border-transparent text-xs md:text-sm"
         />
         <select

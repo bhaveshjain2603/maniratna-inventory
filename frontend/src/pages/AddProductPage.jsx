@@ -15,6 +15,23 @@ const AddProductPage = () => {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [preview, setPreview] = useState(null);
+  const [verified, setVerified] = useState(false);
+  const [confirmDuplicate, setConfirmDuplicate] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const checkTag = async () => {
+    if (checking || verified) return;
+    const tag = formData.productCode.trim();
+    if (!tag) return toast.error('Enter a factory tag number');
+    setChecking(true);
+    try {
+      const { data } = await api.get('/products/inventory-id-preview', { params: { tag } });
+      setPreview(data);
+      if (data.duplicate) setConfirmDuplicate(true);
+      else setVerified(true);
+    } catch (err) { toast.error(err.response?.data?.message || 'Unable to check factory tag'); }
+    finally { setChecking(false); }
+  };
   const navigate = useNavigate();
 
   const categories = [
@@ -65,6 +82,7 @@ const AddProductPage = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!verified) { toast.error('Check the product code first'); return; }
     setError("");
 
     if (
@@ -89,6 +107,7 @@ const AddProductPage = () => {
 
       const response = await api.post("/products", {
         productCode: formData.productCode,
+        duplicateConfirmed: Boolean(preview?.duplicate && verified),
         category: formData.category,
         weight: {
           gross: parseFloat(formData.weight.gross),
@@ -108,6 +127,7 @@ const AddProductPage = () => {
 
       if (err.response) {
         const message = err.response.data?.message;
+        if (err.response.status === 409) { setVerified(false); setPreview(null); }
 
         if (message?.includes("already exists")) {
           toast.error("Product already exists!");
@@ -132,6 +152,9 @@ const AddProductPage = () => {
   );
 
   const resetForm = () => {
+    setVerified(false);
+    setPreview(null);
+    setConfirmDuplicate(false);
     setEntryMode(null);
     setFormData({
       productCode: "",
@@ -199,7 +222,7 @@ const AddProductPage = () => {
           </div>
 
           {/* Barcode Entry Option */}
-          {/* <div
+          <div
             onClick={() => setEntryMode('barcode')}
             className="bg-white rounded-lg shadow-lg p-4 md:p-8 cursor-pointer hover:shadow-xl hover:scale-105 transition-all"
           >
@@ -222,7 +245,7 @@ const AddProductPage = () => {
                 <li>4. Save</li>
               </ol>
             </div>
-          </div> */}
+          </div>
         </div>
       </div>
     );
@@ -261,14 +284,39 @@ const AddProductPage = () => {
           <input
             type="text"
             name="productCode"
+            readOnly={checking}
+            autoFocus={entryMode === 'barcode'}
             value={formData.productCode}
-            onChange={handleChange}
+            onChange={(event) => { handleChange(event); setVerified(false); setPreview(null); }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                checkTag();
+              }
+            }}
             placeholder="e.g., RING-001"
             className="w-full px-3 md:px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-gold focus:border-transparent text-xs md:text-sm"
             required
           />
+          <button type="button" onClick={checkTag} disabled={checking || verified || !formData.productCode.trim()} className="mt-3 rounded-lg bg-matte-black px-4 py-2 font-semibold text-white disabled:opacity-50">
+            {checking ? 'Checking…' : 'Check Product Code'}
+          </button>
+          <label className="mt-3 block text-sm font-medium text-gray-700">Inventory ID</label>
+          <input readOnly value={preview?.inventoryId || ''} placeholder="Generated from factory tag" className="mt-1 w-full rounded-lg border bg-gray-50 px-4 py-2 text-sm" />
+          {confirmDuplicate && <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+            <section role="alertdialog" aria-modal="true" className="w-full max-w-md rounded-xl bg-white p-6 shadow-lg">
+              <h2 className="text-lg font-bold text-amber-800">Duplicate tag number detected</h2>
+              <p className="my-3">Would you like to save the product in a new format? Ex: {preview?.inventoryId}</p>
+              <div className="flex gap-3">
+                <button type="button" onClick={() => { setVerified(true); setConfirmDuplicate(false); }} className="rounded-lg bg-matte-black px-5 py-2 text-white">Yes</button>
+                <button type="button" onClick={() => { setPreview(null); setVerified(false); setConfirmDuplicate(false); }} className="rounded-lg border px-5 py-2">No</button>
+              </div>
+            </section>
+          </div>}
+          {preview && <p className="mt-1 text-xs text-gray-500">The final ID is assigned when you save.</p>}
         </div>
 
+        {verified && <>
         {/* Category */}
         <div>
           <label className="block text-xs md:text-sm font-medium text-gray-700 mb-1 md:mb-2">
@@ -362,15 +410,16 @@ const AddProductPage = () => {
           </div>
         </div>
 
+        </>}
         {/* Buttons */}
         <div className="flex flex-col sm:flex-row gap-2 md:gap-4">
-          <button
+          {verified && <button
             type="submit"
             disabled={loading}
             className="flex-1 bg-gold text-matte-black font-semibold py-2 rounded-lg hover:bg-yellow-600 transition disabled:opacity-50 text-xs md:text-sm"
           >
             {loading ? "⏳ Creating..." : "Create Product"}
-          </button>
+          </button>}
           <button
             type="button"
             onClick={handleBackButton}

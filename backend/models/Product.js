@@ -9,7 +9,7 @@ const productSchema = new mongoose.Schema(
       trim: true,
       uppercase: true,
     },
-    factoryTagNumber: { type: String, trim: true, uppercase: true, default: '' },
+    factoryTagNumber: { type: String, trim: true, default: '' },
     barcode: {
       type: String,
       trim: true,
