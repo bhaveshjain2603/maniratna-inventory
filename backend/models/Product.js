@@ -9,6 +9,7 @@ const productSchema = new mongoose.Schema(
       trim: true,
       uppercase: true,
     },
+    factoryTagNumber: { type: String, trim: true, uppercase: true, default: '' },
     barcode: {
       type: String,
       trim: true,
@@ -89,6 +90,7 @@ productSchema.pre('save', function(next) {
 
 // Index for faster searches
 productSchema.index({ productCode: 1 });
+productSchema.index({ factoryTagNumber: 1 });
 productSchema.index({ barcode: 1 });
 productSchema.index({ qrCode: 1 });
 productSchema.index({ category: 1 });

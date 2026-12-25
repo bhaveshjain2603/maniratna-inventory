@@ -22,6 +22,7 @@ export const getAllProducts = async (req, res) => {
     if (search) {
       query.$or = [
         { productCode: { $regex: search, $options: 'i' } },
+        { factoryTagNumber: { $regex: search, $options: 'i' } },
         { barcode: { $regex: search, $options: 'i' } },
         { qrCode: { $regex: search, $options: 'i' } },
       ];
@@ -112,13 +113,12 @@ export const createProduct = async (req, res) => {
       return res.status(400).json({ message: 'Missing required fields' });
     }
 
-    const existingProduct = await Product.findOne({ productCode });
-    if (existingProduct) {
-      return res.status(400).json({ message: 'Product already exists' });
-    }
+    const tag = String(productCode).trim().toUpperCase();
+    if (!tag) return res.status(400).json({ message: 'Factory tag number is required' });
 
     const product = new Product({
-      productCode: productCode.toUpperCase(),
+      productCode: tag,
+      factoryTagNumber: tag,
       barcode: String(barcode || '').trim().toUpperCase(),
       category,
       weight: {
@@ -130,7 +130,17 @@ export const createProduct = async (req, res) => {
       createdBy: req.user.id,
     });
 
-    await product.save();
+    // Keep the existing code for the first item. Allocate a unique suffix for repeats.
+    for (let sequence = 0; ; sequence += 1) {
+      product.productCode = sequence ? `${tag}-${String(sequence).padStart(3, '0')}` : tag;
+      try {
+        await product.save();
+        break;
+      } catch (error) {
+        if (error.code !== 11000 || !error.keyPattern?.productCode || sequence >= 99999) throw error;
+        product.isNew = true;
+      }
+    }
 
     await Transaction.create({
       product: product._id,
@@ -162,7 +172,7 @@ export const createProduct = async (req, res) => {
 
 export const updateProduct = async (req, res) => {
   try {
-    const { weight, ...updates } = req.body;
+    const { weight, productCode, ...updates } = req.body;
 
     const product = await Product.findById(req.params.id);
     if (!product) {

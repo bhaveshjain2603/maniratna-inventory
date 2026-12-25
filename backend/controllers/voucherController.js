@@ -173,7 +173,7 @@ export const lookupVoucherProduct = async (req, res) => {
     const scannedValue = String(req.params.code).trim();
     const productCode = scannedValue.toUpperCase();
     const matches = await Product.find({
-      $or: [{ productCode }, { barcode: productCode }],
+      $or: [{ productCode }, { factoryTagNumber: productCode }, { barcode: productCode }],
     }).sort({ createdAt: 1 });
     if (!matches.length)
       return res.status(404).json({ message: "Product not found" });

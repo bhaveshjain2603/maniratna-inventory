@@ -47,7 +47,24 @@ export const createFactory = async (req, res) => {
 export const lookupFactoryProduct = async (req, res) => {
   try {
     const productCode = String(req.params.code || '').trim().toUpperCase();
-    const product = await Product.findOne({ productCode });
+    const matches = await Product.find({ $or: [{ productCode }, { factoryTagNumber: productCode }, { barcode: productCode }] }).sort({ createdAt: 1 });
+    if (matches.length > 1) {
+      const products = [];
+      for (const match of matches) {
+        let unavailableReason = match.status !== 'In Stock' ? `Product is ${match.status}` : '';
+        if (['Earrings (Without Tag)', 'Gents Ring (Without Tag)', 'Ladies Ring (Without Tag)', 'Baby Rings (Without Tag)'].includes(match.category)) unavailableReason = 'Bulk inventory product';
+        if (!unavailableReason) {
+          try {
+            await checkDraftProducts([match._id], { type: 'factory', draftId: mongoose.Types.ObjectId.isValid(req.query.draftId) ? req.query.draftId : null });
+          } catch (error) { unavailableReason = error.message; }
+        }
+        products.push({ id: match._id, productCode: match.productCode, category: match.category, status: match.status,
+          grossWeight: Number(match.weight?.gross || 0), stoneWeight: Number(match.weight?.stone || 0), netWeight: Number(match.weight?.net || 0),
+          eligible: !unavailableReason, unavailableReason });
+      }
+      return res.json({ products });
+    }
+    const product = matches[0];
     if (!product) return res.status(404).json({ message: 'Product not found' });
     if (product.status !== 'In Stock') {
       return res.status(409).json({ message: `${product.productCode} is ${product.status}` });

@@ -194,10 +194,6 @@ const VoucherCreatePage = () => {
   const lookupProductCode = async (rawCode) => {
     const productCode = String(rawCode || "").trim().toUpperCase();
     if (!productCode) return { added: false };
-    if (items.some((item) => item.productCode === productCode)) {
-      toast.error("This product is already in the voucher");
-      return { added: false };
-    }
     try {
       const response = await api.get(
         `/vouchers/products/${encodeURIComponent(productCode)}`,
@@ -237,7 +233,7 @@ const VoucherCreatePage = () => {
 
   const selectDuplicateCandidate = (product) => {
     if (!product.eligible) return;
-    if (items.some((item) => item.productCode === product.productCode)) {
+    if (items.some((item) => item.productId === String(product.id))) {
       toast.error("A product with this code is already in the voucher");
       setDuplicateCandidates(null);
       return;

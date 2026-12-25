@@ -349,6 +349,7 @@ const ProductsPage = () => {
                   <tr key={product._id} className="hover:bg-gray-50">
                     <td className="px-3 md:px-6 py-2 md:py-4 font-semibold text-gold text-xs md:text-sm">
                       {product.productCode}
+                      {product.factoryTagNumber && product.factoryTagNumber !== product.productCode && <span className="block font-normal text-gray-600">Tag: {product.factoryTagNumber}</span>}
                     </td>
                     <td className="px-3 md:px-6 py-2 md:py-4 text-xs md:text-sm hidden lg:table-cell">
                       {product.category}
@@ -419,6 +420,7 @@ const ProductsPage = () => {
                   <p className="text-sm font-bold text-gold">
                     {product.productCode}
                   </p>
+                  {product.factoryTagNumber && product.factoryTagNumber !== product.productCode && <p className="text-xs text-gray-600">Factory tag: {product.factoryTagNumber}</p>}
                   <p className="text-xs mt-1 text-gray-600">
                     {product.category}
                   </p>

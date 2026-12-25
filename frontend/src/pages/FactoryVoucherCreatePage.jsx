@@ -25,6 +25,7 @@ const FactoryVoucherCreatePage = () => {
   const [voucherDate, setVoucherDate] = useState(dateToday);
   const [stoneLess, setStoneLess] = useState(true);
   const [code, setCode] = useState('');
+  const [matches, setMatches] = useState(null);
   const [items, setItems] = useState([]);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(Boolean(id));
@@ -105,31 +106,28 @@ const FactoryVoucherCreatePage = () => {
     }
   };
 
+  const addSelectedProduct = (product) => {
+    if (!product.eligible && product.eligible !== undefined) return;
+    if (items.some((item) => item.productId === String(product.id))) {
+      toast.error('This product is already in the factory voucher');
+      return;
+    }
+    setItems((current) => [...current, { productId: String(product.id), ...product, percentage: '', stoneRate: '1000', status: product.status || 'In Stock' }]);
+    setCode('');
+    setMatches(null);
+    toast.success(`${product.productCode} added to voucher`);
+  };
+
   const addProduct = async (event) => {
     event.preventDefault();
     const productCode = code.trim().toUpperCase();
     if (!productCode) return;
-    if (items.some((item) => item.productCode === productCode)) {
-      toast.error('This product is already in the factory voucher');
-      return;
-    }
     try {
       const { data } = await api.get(`/factory-vouchers/products/${encodeURIComponent(productCode)}`, {
         params: id ? { draftId: id } : {},
       });
-      if (items.some((item) => item.productId === String(data.product.id))) {
-        toast.error('This product is already in the factory voucher');
-        return;
-      }
-      setItems((current) => [...current, {
-        productId: String(data.product.id),
-        ...data.product,
-        percentage: '',
-        stoneRate: '1000',
-        status: data.product.status || 'In Stock',
-      }]);
-      setCode('');
-      toast.success(`${data.product.productCode} added to voucher`);
+      if (data.products) setMatches(data.products);
+      else addSelectedProduct(data.product);
     } catch (error) {
       toast.error(error.response?.data?.message || 'Product not found');
     }
@@ -231,6 +229,14 @@ const FactoryVoucherCreatePage = () => {
         <h2 className="mb-3 text-lg font-semibold">Add products</h2>
         <form onSubmit={addProduct} className="flex flex-col gap-2 sm:flex-row"><input value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="Enter product code" className="min-w-0 flex-1 px-3 md:px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-gold focus:border-transparent text-xs md:text-sm"/><button className="rounded-lg bg-matte-black px-5 py-2 font-semibold text-white">Add</button></form>
         <p className="mt-2 text-xs text-gray-500">Only individually tagged products currently in stock can be added.</p>
+        {matches && <div className="mt-4 space-y-2 rounded-lg border p-3"><h3 className="font-semibold">Select the matching inventory item</h3>
+          {matches.map((product) => <button key={product.id} type="button" disabled={!product.eligible} onClick={() => addSelectedProduct(product)} className="block w-full rounded-lg border p-3 text-left disabled:opacity-50">
+            <span className="font-semibold">{product.productCode} · {product.category}</span>
+            <span className="block text-sm">Gross {num(product.grossWeight).toFixed(3)} g · Stone {num(product.stoneWeight).toFixed(3)} g · Net {num(product.netWeight).toFixed(3)} g</span>
+            {!product.eligible && <span className="text-sm text-red-700">{product.unavailableReason}</span>}
+          </button>)}
+          <button type="button" onClick={() => setMatches(null)} className="rounded border px-3 py-1">Cancel</button>
+        </div>}
       </section>
 
       <section className="overflow-hidden rounded-xl bg-white shadow-sm"><div className="overflow-x-auto"><table className="w-full min-w-[1000px]"><thead className="bg-matte-black text-white"><tr>{['Sl. No.', 'Product Code', 'Gross Weight', ...(stoneLess ? ['Stone Weight'] : []), 'Net Weight', 'Percentage (%)', 'Fine Weight', ...(stoneLess ? ['Stone Rate', 'Stone Amount'] : []), ''].map((heading, index) => <th key={`${heading}-${index}`} className="p-3 text-left text-xs">{heading}</th>)}</tr></thead><tbody className="divide-y">{items.length ? orderedItems.map((item, index) => {

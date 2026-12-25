@@ -54,7 +54,8 @@ const EditProductPage = () => {
     try {
       setLoading(true);
       const response = await api.get(`/products/${id}`);
-      setFormData(response.data.product);
+      const product = response.data.product;
+      setFormData({ ...product, factoryTagNumber: product.factoryTagNumber || product.productCode });
     } catch (err) {
       setError('Failed to load product');
       console.error(err);
@@ -190,11 +191,17 @@ const EditProductPage = () => {
               type="text"
               name="productCode"
               value={formData.productCode}
-              onChange={handleChange}
+              readOnly
               placeholder="E.g., PROD001"
               className="w-full px-3 md:px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-gold focus:border-transparent text-xs md:text-sm"
               required
             />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Factory Tag Number</label>
+            <input name="factoryTagNumber" value={formData.factoryTagNumber || ''} onChange={handleChange}
+              className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm" />
           </div>
 
           <div>
