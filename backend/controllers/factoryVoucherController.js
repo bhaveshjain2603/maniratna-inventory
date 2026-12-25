@@ -7,7 +7,7 @@ import Transaction from '../models/Transaction.js';
 import Voucher from '../models/Voucher.js';
 import { fineWeightFromUnits, fineWeightUnits } from '../utils/fineWeight.js';
 import { checkDraftProducts } from '../utils/voucherDraftProducts.js';
-import { exactFactoryTag } from '../utils/factoryTag.js';
+import { exactFactoryTag, numberedInventoryIds } from '../utils/factoryTag.js';
 
 const round = (value) => Number(Number(value || 0).toFixed(3));
 const currentUserId = (req) => mongoose.Types.ObjectId.isValid(req.user?.id) ? req.user.id : undefined;
@@ -48,7 +48,7 @@ export const createFactory = async (req, res) => {
 export const lookupFactoryProduct = async (req, res) => {
   try {
     const productCode = String(req.params.code || '').trim().toUpperCase();
-    const matches = await Product.find({ $or: [{ productCode }, { factoryTagNumber: exactFactoryTag(req.params.code.trim()) }, { barcode: productCode }] }).sort({ createdAt: 1 });
+    const matches = await Product.find({ $or: [{ productCode }, { productCode: numberedInventoryIds(req.params.code.trim()) }, { factoryTagNumber: exactFactoryTag(req.params.code.trim()) }, { barcode: productCode }] }).sort({ createdAt: 1 });
     if (matches.length > 1) {
       const products = [];
       for (const match of matches) {

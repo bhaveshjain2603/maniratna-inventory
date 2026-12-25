@@ -185,13 +185,13 @@ const EditProductPage = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-4">
           <div>
             <label className="block text-xs md:text-sm font-medium text-gray-700 mb-1 md:mb-2">
-              Product Code *
+              Inventory ID *
             </label>
             <input
               type="text"
               name="productCode"
               value={formData.productCode}
-              readOnly
+              onChange={handleChange}
               placeholder="E.g., PROD001"
               className="w-full px-3 md:px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-gold focus:border-transparent text-xs md:text-sm"
               required
@@ -200,8 +200,9 @@ const EditProductPage = () => {
 
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">Factory Tag Number</label>
-            <input name="factoryTagNumber" value={formData.factoryTagNumber || ''} onChange={handleChange}
+            <input name="factoryTagNumber" value={formData.factoryTagNumber || ''} readOnly
               className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm" />
+            <p className="mt-1 text-xs text-gray-500">Used when scanning the factory tag. Changing the inventory ID keeps this value.</p>
           </div>
 
           <div>

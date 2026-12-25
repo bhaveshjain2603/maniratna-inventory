@@ -6,7 +6,7 @@ import Voucher from "../models/Voucher.js";
 import VoucherCounter from "../models/VoucherCounter.js";
 import VoucherNumberReservation from "../models/VoucherNumberReservation.js";
 import { checkDraftProducts } from "../utils/voucherDraftProducts.js";
-import { exactFactoryTag } from '../utils/factoryTag.js';
+import { exactFactoryTag, numberedInventoryIds } from '../utils/factoryTag.js';
 import {
   fineWeightFromUnits,
   fineWeightUnits,
@@ -174,7 +174,7 @@ export const lookupVoucherProduct = async (req, res) => {
     const scannedValue = String(req.params.code).trim();
     const productCode = scannedValue.toUpperCase();
     const matches = await Product.find({
-      $or: [{ productCode }, { factoryTagNumber: exactFactoryTag(scannedValue) }, { barcode: productCode }],
+      $or: [{ productCode }, { productCode: numberedInventoryIds(scannedValue) }, { factoryTagNumber: exactFactoryTag(scannedValue) }, { barcode: productCode }],
     }).sort({ createdAt: 1 });
     if (!matches.length)
       return res.status(404).json({ message: "Product not found" });

@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import Product from '../models/Product.js';
 import Transaction from '../models/Transaction.js';
 import { calculateNetWeight } from '../utils/helpers.js';
-import { exactFactoryTag } from '../utils/factoryTag.js';
+import { exactFactoryTag, numberedInventoryIds } from '../utils/factoryTag.js';
 
 export const getAllProducts = async (req, res) => {
   try {
@@ -109,7 +109,7 @@ export const getProductByBarcode = async (req, res) => {
 export const findProductsByTag = async (req, res) => {
   try {
     const tag = String(req.params.tag).trim();
-    const products = await Product.find({ $or: [{ factoryTagNumber: exactFactoryTag(tag) }, { productCode: tag.toUpperCase() }, { barcode: tag.toUpperCase() }] }).sort({ productCode: 1 });
+    const products = await Product.find({ $or: [{ factoryTagNumber: exactFactoryTag(tag) }, { productCode: tag.toUpperCase() }, { productCode: numberedInventoryIds(tag) }, { barcode: tag.toUpperCase() }] }).sort({ productCode: 1 });
     res.json({ products });
   } catch (error) { res.status(500).json({ message: 'Unable to search factory tag' }); }
 };
@@ -118,7 +118,7 @@ export const previewInventoryId = async (req, res) => {
   try {
     const tag = String(req.query.tag || '').trim().toUpperCase();
     if (!tag || tag.length > 100) return res.status(400).json({ message: 'Enter a valid factory tag' });
-    const duplicate = Boolean(await Product.exists({ $or: [{ factoryTagNumber: exactFactoryTag(tag) }, { productCode: tag }] }));
+    const duplicate = Boolean(await Product.exists({ $or: [{ factoryTagNumber: exactFactoryTag(tag) }, { productCode: tag }, { productCode: numberedInventoryIds(tag) }] }));
     let inventoryId = tag;
     if (duplicate) {
       let sequence = 1;
@@ -141,7 +141,7 @@ export const createProduct = async (req, res) => {
 
     const tag = String(productCode).trim().toUpperCase();
     if (!tag) return res.status(400).json({ message: 'Factory tag number is required' });
-    const duplicate = Boolean(await Product.exists({ $or: [{ factoryTagNumber: exactFactoryTag(tag) }, { productCode: tag }] }));
+    const duplicate = Boolean(await Product.exists({ $or: [{ factoryTagNumber: exactFactoryTag(tag) }, { productCode: tag }, { productCode: numberedInventoryIds(tag) }] }));
     if (duplicate && duplicateConfirmed !== true) return res.status(409).json({ message: 'Duplicate tag number detected. Check the tag and confirm the new format.' });
 
     const product = new Product({
@@ -201,7 +201,7 @@ export const createProduct = async (req, res) => {
 
 export const updateProduct = async (req, res) => {
   try {
-    const { weight, productCode, ...updates } = req.body;
+    const { weight, productCode, factoryTagNumber, ...updates } = req.body;
 
     const product = await Product.findById(req.params.id);
     if (!product) {
@@ -210,6 +210,16 @@ export const updateProduct = async (req, res) => {
 
     // Store old data for transaction
     const oldData = product.toObject();
+
+    if (productCode !== undefined) {
+      const nextId = String(productCode).trim().toUpperCase();
+      if (!nextId) return res.status(400).json({ message: 'Inventory ID is required' });
+      if (nextId !== product.productCode) {
+        const exists = await Product.exists({ productCode: nextId, _id: { $ne: product._id } });
+        if (exists) return res.status(409).json({ message: 'This inventory ID is already in use' });
+        product.productCode = nextId;
+      }
+    }
 
     // Update fields
     Object.assign(product, updates);
@@ -286,6 +296,8 @@ export const updateProduct = async (req, res) => {
       product,
     });
   } catch (error) {
+    if (error.code === 11000 && error.keyPattern?.productCode)
+      return res.status(409).json({ message: 'This inventory ID is already in use' });
     res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
