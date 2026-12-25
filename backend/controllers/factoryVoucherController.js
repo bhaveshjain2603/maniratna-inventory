@@ -6,6 +6,7 @@ import Product from '../models/Product.js';
 import Transaction from '../models/Transaction.js';
 import Voucher from '../models/Voucher.js';
 import { fineWeightFromUnits, fineWeightUnits } from '../utils/fineWeight.js';
+import { checkDraftProducts } from '../utils/voucherDraftProducts.js';
 
 const round = (value) => Number(Number(value || 0).toFixed(3));
 const currentUserId = (req) => mongoose.Types.ObjectId.isValid(req.user?.id) ? req.user.id : undefined;
@@ -79,20 +80,14 @@ export const lookupFactoryProduct = async (req, res) => {
 };
 
 const prepareItems = async (items = [], session, excludeDraftId = null, stoneLess = true, requirePercentages = false) => {
-  if (!Array.isArray(items) || !items.length) throw new Error('Add at least one product');
+  if (!Array.isArray(items) || (requirePercentages && !items.length)) throw new Error('Add at least one product');
   const ids = items.map((item) => String(item.productId || ''));
   if (ids.some((id) => !mongoose.Types.ObjectId.isValid(id)) || new Set(ids).size !== ids.length) {
     throw new Error('Invalid or duplicate product in factory voucher');
   }
   const products = await Product.find({ _id: { $in: ids } }).session(session);
   if (products.length !== ids.length) throw new Error('One or more products no longer exist');
-  const draftFilter = { status: 'Draft', 'items.product': { $in: ids } };
-  if (excludeDraftId) draftFilter._id = { $ne: excludeDraftId };
-  const [factoryDraft, salesDraft] = await Promise.all([
-    FactoryVoucher.findOne(draftFilter).session(session),
-    Voucher.findOne({ status: 'Draft', 'items.product': { $in: ids } }).session(session),
-  ]);
-  if (factoryDraft || salesDraft) throw new Error('A product is already included in another draft voucher');
+  await checkDraftProducts(ids, { type: 'factory', draftId: excludeDraftId, session });
   const byId = new Map(products.map((product) => [String(product._id), product]));
   const savedItems = items.map((input) => {
     const { productId } = input;
@@ -146,6 +141,7 @@ const resolveFactory = async (factoryId, session) => {
 export const createFactoryVoucherDraft = async (req, res) => {
   const session = await mongoose.startSession();
   try {
+    session.startTransaction();
     const factory = await resolveFactory(req.body.factoryId, session);
     const stoneLess = req.body.stoneLess !== false;
     const { savedItems, totals } = await prepareItems(req.body.items, session, null, stoneLess);
@@ -161,10 +157,12 @@ export const createFactoryVoucherDraft = async (req, res) => {
       status: 'Draft',
       createdBy: currentUserId(req),
     }], { session });
+    await session.commitTransaction();
     res.status(201).json({ voucher });
   } catch (error) {
     res.status(400).json({ message: error.message || 'Unable to save factory voucher draft' });
   } finally {
+    if (session.inTransaction()) await session.abortTransaction();
     await session.endSession();
   }
 };
@@ -172,6 +170,7 @@ export const createFactoryVoucherDraft = async (req, res) => {
 export const updateFactoryVoucherDraft = async (req, res) => {
   const session = await mongoose.startSession();
   try {
+    session.startTransaction();
     const draft = await FactoryVoucher.findOne({ _id: req.params.id, status: 'Draft' }).session(session);
     if (!draft) return res.status(404).json({ message: 'Factory voucher draft not found' });
     if (draft.createdBy && String(draft.createdBy) !== String(req.user.id)) return res.status(403).json({ message: 'You cannot edit this draft' });
@@ -185,10 +184,12 @@ export const updateFactoryVoucherDraft = async (req, res) => {
     draft.items = savedItems;
     draft.totals = totals;
     await draft.save({ session });
+    await session.commitTransaction();
     res.json({ voucher: draft });
   } catch (error) {
     res.status(400).json({ message: error.message || 'Unable to update factory voucher draft' });
   } finally {
+    if (session.inTransaction()) await session.abortTransaction();
     await session.endSession();
   }
 };

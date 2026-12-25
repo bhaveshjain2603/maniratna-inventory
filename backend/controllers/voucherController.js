@@ -5,6 +5,7 @@ import Transaction from "../models/Transaction.js";
 import Voucher from "../models/Voucher.js";
 import VoucherCounter from "../models/VoucherCounter.js";
 import VoucherNumberReservation from "../models/VoucherNumberReservation.js";
+import { checkDraftProducts } from "../utils/voucherDraftProducts.js";
 import {
   fineWeightFromUnits,
   fineWeightUnits,
@@ -206,11 +207,23 @@ export const lookupVoucherProduct = async (req, res) => {
       };
     };
 
-    if (matches.length > 1) {
-      return res.json({ products: matches.map(toCandidate) });
+    const candidates = [];
+    for (const product of matches) {
+      const candidate = toCandidate(product);
+      if (candidate.eligible) {
+        try {
+          const draftId = mongoose.Types.ObjectId.isValid(req.query.draftId) ? req.query.draftId : null;
+          await checkDraftProducts([product._id], { type: 'sales', draftId });
+        } catch (error) {
+          candidate.eligible = false;
+          candidate.unavailableReason = error.message;
+        }
+      }
+      candidates.push(candidate);
     }
+    if (candidates.length > 1) return res.json({ products: candidates });
 
-    const candidate = toCandidate(matches[0]);
+    const candidate = candidates[0];
     if (!candidate.eligible) {
       const statusUnavailable = candidate.status !== "In Stock";
       return res.status(statusUnavailable ? 409 : 400).json({
@@ -234,11 +247,12 @@ export const lookupVoucherProduct = async (req, res) => {
   }
 };
 
-const prepareDraft = async ({ items = [], stoneLess, session }) => {
+const prepareDraft = async ({ items = [], stoneLess, session, draftId }) => {
   if (!Array.isArray(items)) throw new Error("Voucher items must be a list");
   const ids = items.map((item) => String(item.productId || ""));
   if (ids.some((id) => !mongoose.Types.ObjectId.isValid(id)) || new Set(ids).size !== ids.length)
     throw new Error("Invalid or duplicate voucher product");
+  await checkDraftProducts(ids, { type: 'sales', draftId, session });
   const products = ids.length
     ? await Product.find({ _id: { $in: ids } }).session(session)
     : [];
@@ -302,6 +316,7 @@ const resolveDraftCustomer = async (customerId, session) => {
 export const createVoucherDraft = async (req, res) => {
   const session = await mongoose.startSession();
   try {
+    session.startTransaction();
     const { customerId, voucherDate, stoneLess, items, reservationId } = req.body;
     if (typeof stoneLess !== "boolean") return res.status(400).json({ message: "Calculation mode is required" });
     const customer = await resolveDraftCustomer(customerId, session);
@@ -319,17 +334,19 @@ export const createVoucherDraft = async (req, res) => {
       customer: customer?._id,
       customerSnapshot: customer ? { name: customer.name, phone: customer.phone, address: customer.address } : {},
       stoneLess, items: savedItems, totals, status: "Draft", createdBy: userId(req),
-    }]);
-    if (reservation) await VoucherNumberReservation.deleteOne({ _id: reservation._id });
+    }], { session });
+    if (reservation) await VoucherNumberReservation.deleteOne({ _id: reservation._id }, { session });
+    await session.commitTransaction();
     res.status(201).json({ message: "Voucher saved as draft", voucher: draft });
   } catch (error) {
     res.status(400).json({ message: "Unable to save voucher draft", error: error.message });
-  } finally { await session.endSession(); }
+  } finally { if (session.inTransaction()) await session.abortTransaction(); await session.endSession(); }
 };
 
 export const updateVoucherDraft = async (req, res) => {
   const session = await mongoose.startSession();
   try {
+    session.startTransaction();
     const { customerId, voucherDate, stoneLess, items } = req.body;
     if (typeof stoneLess !== "boolean") return res.status(400).json({ message: "Calculation mode is required" });
     const draft = await Voucher.findOne({ _id: req.params.id, status: "Draft" }).session(session);
@@ -337,7 +354,7 @@ export const updateVoucherDraft = async (req, res) => {
     if (draft.createdBy && String(draft.createdBy) !== String(req.user.id))
       return res.status(403).json({ message: "You cannot edit this voucher draft" });
     const customer = await resolveDraftCustomer(customerId, session);
-    const { savedItems, totals } = await prepareDraft({ items, stoneLess, session });
+    const { savedItems, totals } = await prepareDraft({ items, stoneLess, session, draftId: draft._id });
     draft.customer = customer?._id || null;
     draft.customerSnapshot = customer ? { name: customer.name, phone: customer.phone, address: customer.address } : {};
     draft.voucherDate = voucherDate ? new Date(voucherDate) : draft.voucherDate;
@@ -345,10 +362,11 @@ export const updateVoucherDraft = async (req, res) => {
     draft.items = savedItems;
     draft.totals = totals;
     await draft.save({ session });
+    await session.commitTransaction();
     res.json({ message: "Voucher draft updated", voucher: draft });
   } catch (error) {
     res.status(400).json({ message: "Unable to update voucher draft", error: error.message });
-  } finally { await session.endSession(); }
+  } finally { if (session.inTransaction()) await session.abortTransaction(); await session.endSession(); }
 };
 
 export const finalizeVoucher = async (req, res) => {
@@ -489,6 +507,7 @@ export const finalizeVoucher = async (req, res) => {
     totals.totalFineWeight = fineWeightFromUnits(totalFineWeightUnits);
     let createdVoucher;
     await session.withTransaction(async () => {
+      await checkDraftProducts(ids, { type: 'sales', draftId: draft?._id, session });
       let voucherNumber;
       if (draft) {
         voucherNumber = draft.voucherNumber;

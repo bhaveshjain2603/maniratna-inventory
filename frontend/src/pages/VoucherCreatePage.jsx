@@ -201,7 +201,7 @@ const VoucherCreatePage = () => {
     try {
       const response = await api.get(
         `/vouchers/products/${encodeURIComponent(productCode)}`,
-        { params: { stoneLess } },
+        { params: { stoneLess, draftId } },
       );
       if (response.data.products?.length > 1) {
         setDuplicateCandidates({ code: productCode, products: response.data.products });

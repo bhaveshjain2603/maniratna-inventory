@@ -144,7 +144,6 @@ const FactoryVoucherCreatePage = () => {
 
   const saveDraft = async () => {
     if (!factoryId) return toast.error('Select a factory');
-    if (!items.length) return toast.error('Add at least one product');
     setBusy(true);
     try {
       const response = id

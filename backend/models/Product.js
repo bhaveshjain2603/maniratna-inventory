@@ -76,6 +76,7 @@ const productSchema = new mongoose.Schema(
       ref: 'User',
     },
     soldVoucher: { type: mongoose.Schema.Types.ObjectId, ref: 'Voucher', default: null },
+    draftRevision: { type: Number, default: 0 },
   },
   { timestamps: true }
 );
