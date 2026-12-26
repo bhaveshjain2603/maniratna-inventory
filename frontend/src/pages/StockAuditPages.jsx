@@ -160,7 +160,6 @@ function StockAuditDetailView() {
   const [loadError, setLoadError] = useState('');
   const [code, setCode] = useState('');
   const [candidates, setCandidates] = useState(null);
-  const [filter, setFilter] = useState('All');
   const [busy, setBusy] = useState(false);
   const scanRef = useRef(null);
   const load = async () => {
@@ -196,10 +195,7 @@ function StockAuditDetailView() {
   const { audit, items, events, summary } = data;
   const finalized = audit.status === 'Finalized';
   const status = (i) => i.disposition || (i.scannedAt ? (i.expected ? 'Verified' : 'Unexpected') : 'Pending');
-  const visible = items.filter((i) => filter === 'All' || (filter === 'Verified' && i.scannedAt && i.expected) ||
-    (filter === 'Not Yet Scanned' && i.expected && !i.scannedAt) ||
-    (filter === 'Unexpected' && !i.expected) ||
-    (filter === 'Discrepancies' && ['Missing', 'Unexpected', 'Weight Mismatch', 'Moved During Audit'].includes(status(i))));
+  const discrepancies = items.filter((i) => ['Missing', 'Unexpected', 'Weight Mismatch', 'Moved During Audit'].includes(status(i)));
   const weightCards = (w) => [['Gross', grams(w.gross)], ['Plain gross', grams(w.plainGross)], ['Stone items gross', grams(w.stoneGross)], ['Stone', grams(w.stone)], ['Net', grams(w.net)]];
   return <div className="mx-auto max-w-6xl space-y-5">
     <style>{`@media print { html, body, #root, #root * { overflow: visible !important; } body, #root, #root > div { height: auto !important; } body * { visibility: hidden !important; } #stock-audit-print, #stock-audit-print * { visibility: visible !important; } #stock-audit-print { display: block !important; position: absolute; top: 0; left: 0; width: 100%; } #stock-audit-print td, #stock-audit-print th { border-bottom: 1px solid #ccc; padding: 4px; } }`}</style>
@@ -217,21 +213,21 @@ function StockAuditDetailView() {
     <section className={card}><h2 className="mb-3 text-lg font-semibold">Weight reconciliation</h2>
       {[['Expected', summary.expectedWeight], ['Verified', summary.verifiedWeight], ['Pending', summary.pendingWeight]].map(([label, w]) => <div key={label} className="mb-3"><p className="font-semibold">{label}</p><div className="grid grid-cols-2 gap-2 md:grid-cols-5">{weightCards(w).map(([k, v]) => <div key={k} className="rounded bg-gray-50 p-2 text-sm">{k}<br/><b>{v}</b></div>)}</div></div>)}
     </section>
-    <section className={card}><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-semibold">Audit products</h2>
-      <select className={outline} value={filter} onChange={(e) => setFilter(e.target.value)}>{['All', 'Verified', 'Not Yet Scanned', 'Unexpected', 'Discrepancies'].map((f) => <option key={f}>{f}</option>)}</select></div>
-      <div className="overflow-x-auto"><table className="w-full min-w-[650px] text-left text-sm"><thead className="bg-matte-black text-white"><tr>{['Inventory ID / Tag', 'Category', 'Gross', 'Stone', 'Net', 'Status'].map((h) => <th key={h} className="p-3">{h}</th>)}</tr></thead>
-        <tbody className="divide-y">{visible.map((i) => <React.Fragment key={i._id}><tr><td className="p-3 font-semibold">{i.productCode}<span className="block text-xs font-normal">{i.factoryTagNumber}</span></td>
-          <td className="p-3">{i.category}</td><td className="p-3">{grams(i.gross)}</td><td className="p-3">{grams(i.stone)}</td><td className="p-3">{grams(i.net)}</td>
-          <td className="p-3">{status(i)}{i.movement && <span className="block text-xs">{i.movement.reference} · {date(i.movement.date)}</span>}
-            {!!i.draftReservations?.length && <span className="block text-xs text-amber-700">Draft at start · {i.draftReservations.join(', ')}</span>}</td></tr>
-          {!finalized && <tr><td colSpan={6} className="p-2"><ItemEditor key={`${i._id}-${i.updatedAt}`} item={i} auditId={id} onSaved={load} />
-            {i.scannedAt && <button type="button" className="mt-2 text-sm text-red-700" onClick={async () => {
-              if (!window.confirm('Remove this scan from the audit?')) return;
-              try { await api.post(`/stock-audits/${id}/items/${i._id}/undo-scan`); await load(); toast.success('Scan removed'); }
-              catch (e) { errorToast(e); }
-            }}>Undo scan</button>}</td></tr>}
-          </React.Fragment>)}</tbody></table></div>
-    </section>
+    {(audit.status === 'Review' || finalized) && discrepancies.length > 0 && <details className={card}>
+      <summary className="cursor-pointer font-semibold">Review discrepancies ({discrepancies.length})</summary>
+      <div className="mt-3 space-y-3">{discrepancies.map((i) => <div key={i._id} className="rounded-lg border p-3">
+        <p className="font-semibold">{i.productCode} · {status(i)}</p>
+        <p className="text-sm">{i.category} · Gross {grams(i.gross)}</p>
+        {i.movement && <p className="text-xs">{i.movement.reference} · {date(i.movement.date)}</p>}
+        {!finalized && <ItemEditor key={`${i._id}-${i.updatedAt}`} item={i} auditId={id} onSaved={load} />}
+        {finalized && <p className="text-sm">{i.resolution} {i.remarks}</p>}
+        {!finalized && i.scannedAt && <button type="button" className="mt-2 text-sm text-red-700" onClick={async () => {
+          if (!window.confirm('Remove this scan from the audit?')) return;
+          try { await api.post(`/stock-audits/${id}/items/${i._id}/undo-scan`); await load(); toast.success('Scan removed'); }
+          catch (e) { errorToast(e); }
+        }}>Undo scan</button>}
+      </div>)}</div>
+    </details>}
     {!!events.length && <section className={`${card} space-y-2`}><h2 className="text-lg font-semibold">Scan exceptions</h2>{events.map((e) => finalized ? <p key={e._id}>{e.code} · {e.reason} · {e.remarks}</p> : <EventEditor key={e._id} event={e} auditId={id} onSaved={load} />)}</section>}
     <button className={outline} onClick={() => window.print()}>Print / Save PDF report</button>
     <div id="stock-audit-print" style={{ display: 'none' }}><h1>Stock Audit {audit.auditNumber}</h1><p>{date(audit.auditDate)} · {audit.status} · {audit.conductorName}</p>
