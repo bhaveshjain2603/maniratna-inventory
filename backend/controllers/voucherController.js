@@ -6,6 +6,7 @@ import Voucher from "../models/Voucher.js";
 import VoucherCounter from "../models/VoucherCounter.js";
 import VoucherNumberReservation from "../models/VoucherNumberReservation.js";
 import { checkDraftProducts } from "../utils/voucherDraftProducts.js";
+import { fillDraftFactoryTags } from '../utils/voucherFactoryTags.js';
 import { exactFactoryTag, numberedInventoryIds } from '../utils/factoryTag.js';
 import {
   fineWeightFromUnits,
@@ -199,6 +200,7 @@ export const lookupVoucherProduct = async (req, res) => {
       return {
         id: product._id,
         productCode: product.productCode,
+        factoryTagNumber: product.factoryTagNumber || product.productCode,
         category: product.category,
         grossWeight: gross,
         stoneWeight: stone,
@@ -236,6 +238,7 @@ export const lookupVoucherProduct = async (req, res) => {
       product: {
         id: candidate.id,
         productCode: candidate.productCode,
+        factoryTagNumber: candidate.factoryTagNumber,
         category: candidate.category,
         grossWeight: candidate.grossWeight,
         stoneWeight: candidate.stoneWeight,
@@ -284,6 +287,7 @@ const prepareDraft = async ({ items = [], stoneLess, session, draftId }) => {
     return {
       product: product._id,
       productCode: product.productCode,
+      factoryTagNumber: product.factoryTagNumber || product.productCode,
       category: product.category,
       grossWeight: round(gross, 3),
       stoneWeight: round(stone, 3),
@@ -471,6 +475,7 @@ export const finalizeVoucher = async (req, res) => {
       savedItems.push({
         product: product._id,
         productCode: product.productCode,
+        factoryTagNumber: product.factoryTagNumber || product.productCode,
         category: product.category,
         grossWeight: round(gross, 3),
         stoneWeight: round(stone, 3),
@@ -695,7 +700,7 @@ export const getVoucher = async (req, res) => {
     const [value] = await hydrateVoucherStoneWeights([voucher]);
     value.totals ||= {};
     value.totals.totalFineWeight = totalFineWeightFromItems(value.items);
-    res.json({ voucher: value });
+    res.json({ voucher: await fillDraftFactoryTags(value) });
   } catch (error) {
     res
       .status(500)

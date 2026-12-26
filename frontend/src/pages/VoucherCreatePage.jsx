@@ -102,6 +102,7 @@ const VoucherCreatePage = () => {
           id: item.product?._id || item.product,
           productId: String(item.product?._id || item.product),
           productCode: item.productCode,
+          factoryTagNumber: item.factoryTagNumber || item.productCode,
           category: item.category,
           grossWeight: Number(item.grossWeight),
           stoneWeight: Number(item.stoneWeight || 0),
@@ -218,7 +219,7 @@ const VoucherCreatePage = () => {
       ]);
       setCode("");
       requestAnimationFrame(() => productInput.current?.focus());
-      toast.success(`${product.productCode} added to voucher`);
+      toast.success(`${product.factoryTagNumber || product.productCode} added to voucher`);
       return { added: true };
     } catch (error) {
       toast.error(error.response?.data?.message || "Product not found");
@@ -244,6 +245,7 @@ const VoucherCreatePage = () => {
         id: product.id,
         productId: String(product.id),
         productCode: product.productCode,
+        factoryTagNumber: product.factoryTagNumber || product.productCode,
         category: product.category,
         grossWeight: Number(product.grossWeight),
         stoneWeight: Number(product.stoneWeight || 0),
@@ -254,7 +256,7 @@ const VoucherCreatePage = () => {
     setCode("");
     setDuplicateCandidates(null);
     requestAnimationFrame(() => productInput.current?.focus());
-    toast.success(`${product.productCode} added to voucher`);
+    toast.success(`${product.factoryTagNumber || product.productCode} added to voucher`);
   };
 
   const saveCustomer = async (event) => {
@@ -535,7 +537,8 @@ const VoucherCreatePage = () => {
                 >
                   <span className="flex items-start justify-between gap-3">
                     <span className="min-w-0">
-                      <span className="block font-semibold text-matte-black">{product.productCode} · {product.category}</span>
+                      <span className="block font-semibold text-matte-black">{product.factoryTagNumber || product.productCode} · {product.category}</span>
+                      {product.factoryTagNumber && product.factoryTagNumber !== product.productCode && <span className="block text-sm">Inventory ID: {product.productCode}</span>}
                       <span className="mt-1 block text-sm text-gray-600">
                         Gross {Number(product.grossWeight || 0).toFixed(3)} g · Stone {Number(product.stoneWeight || 0).toFixed(3)} g
                       </span>
@@ -593,7 +596,7 @@ const VoucherCreatePage = () => {
                 return (
                   <tr key={item.productId}>
                     <td className="p-3">{index + 1}</td>
-                    <td className="p-3 font-semibold">{item.productCode}</td>
+                    <td className="p-3 font-semibold">{item.factoryTagNumber || item.productCode}</td>
                     <td className="p-3">{item.grossWeight.toFixed(3)}</td>
                     {stoneLess && (
                       <td className="p-3">{item.stoneWeight.toFixed(3)}</td>

@@ -54,6 +54,7 @@ const FactoryVoucherCreatePage = () => {
       setItems((voucher.items || []).map((item) => ({
         productId: String(item.product?._id || item.product),
         productCode: item.productCode,
+        factoryTagNumber: item.factoryTagNumber || item.productCode,
         category: item.category,
         grossWeight: Number(item.grossWeight),
         stoneWeight: Number(item.stoneWeight || 0),
@@ -115,7 +116,7 @@ const FactoryVoucherCreatePage = () => {
     setItems((current) => [...current, { productId: String(product.id), ...product, percentage: '', stoneRate: '1000', status: product.status || 'In Stock' }]);
     setCode('');
     setMatches(null);
-    toast.success(`${product.productCode} added to voucher`);
+    toast.success(`${product.factoryTagNumber || product.productCode} added to voucher`);
   };
 
   const addProduct = async (event) => {
@@ -231,7 +232,8 @@ const FactoryVoucherCreatePage = () => {
         <p className="mt-2 text-xs text-gray-500">Only individually tagged products currently in stock can be added.</p>
         {matches && <div className="mt-4 space-y-2 rounded-lg border p-3"><h3 className="font-semibold">Select the matching inventory item</h3>
           {matches.map((product) => <button key={product.id} type="button" disabled={!product.eligible} onClick={() => addSelectedProduct(product)} className="block w-full rounded-lg border p-3 text-left disabled:opacity-50">
-            <span className="font-semibold">{product.productCode} · {product.category}</span>
+            <span className="font-semibold">{product.factoryTagNumber || product.productCode} · {product.category}</span>
+            {product.factoryTagNumber && product.factoryTagNumber !== product.productCode && <span className="block text-sm">Inventory ID: {product.productCode}</span>}
             <span className="block text-sm">Gross {num(product.grossWeight).toFixed(3)} g · Stone {num(product.stoneWeight).toFixed(3)} g · Net {num(product.netWeight).toFixed(3)} g</span>
             {!product.eligible && <span className="text-sm text-red-700">{product.unavailableReason}</span>}
           </button>)}
@@ -242,7 +244,7 @@ const FactoryVoucherCreatePage = () => {
       <section className="overflow-hidden rounded-xl bg-white shadow-sm"><div className="overflow-x-auto"><table className="w-full min-w-[1000px]"><thead className="bg-matte-black text-white"><tr>{['Sl. No.', 'Product Code', 'Gross Weight', ...(stoneLess ? ['Stone Weight'] : []), 'Net Weight', 'Percentage (%)', 'Fine Weight', ...(stoneLess ? ['Stone Rate', 'Stone Amount'] : []), ''].map((heading, index) => <th key={`${heading}-${index}`} className="p-3 text-left text-xs">{heading}</th>)}</tr></thead><tbody className="divide-y">{items.length ? orderedItems.map((item, index) => {
         const net = stoneLess ? item.netWeight : item.grossWeight;
         const fine = item.percentage === '' ? null : fineWeightFromUnits(fineWeightUnits(round(net), num(item.percentage)));
-        return <tr key={item.productId}><td className="p-3">{index + 1}</td><td className="p-3 font-semibold">{item.productCode}</td><td className="p-3">{Number(item.grossWeight).toFixed(3)}</td>{stoneLess && <td className="p-3">{item.stoneWeight == null ? '—' : Number(item.stoneWeight).toFixed(3)}</td>}<td className="p-3">{Number(net).toFixed(3)}</td><td className="p-2"><input type="number" min="0" max="100" step="0.01" value={item.percentage} onChange={(event) => setItems((current) => current.map((entry) => entry.productId === item.productId ? { ...entry, percentage: event.target.value } : entry))} className="w-24 rounded border p-2" placeholder="%" /></td><td className="p-3">{fine == null ? '—' : `${fine.toFixed(3)} g`}</td>{stoneLess && <><td className="p-2"><input type="number" min="0" step="0.01" value={item.stoneRate} onChange={(event) => setItems((current) => current.map((entry) => entry.productId === item.productId ? { ...entry, stoneRate: event.target.value } : entry))} className="w-24 rounded border p-2" /></td><td className="p-3">₹{(item.stoneWeight * num(item.stoneRate)).toFixed(2)}</td></>}<td className="p-2"><button type="button" aria-label={`Remove ${item.productCode}`} onClick={() => setItems((current) => current.filter((entry) => entry.productId !== item.productId))} className="rounded p-2 text-red-600 hover:bg-red-50"><DeleteOutline /></button></td></tr>;
+        return <tr key={item.productId}><td className="p-3">{index + 1}</td><td className="p-3 font-semibold">{item.factoryTagNumber || item.productCode}</td><td className="p-3">{Number(item.grossWeight).toFixed(3)}</td>{stoneLess && <td className="p-3">{item.stoneWeight == null ? '—' : Number(item.stoneWeight).toFixed(3)}</td>}<td className="p-3">{Number(net).toFixed(3)}</td><td className="p-2"><input type="number" min="0" max="100" step="0.01" value={item.percentage} onChange={(event) => setItems((current) => current.map((entry) => entry.productId === item.productId ? { ...entry, percentage: event.target.value } : entry))} className="w-24 rounded border p-2" placeholder="%" /></td><td className="p-3">{fine == null ? '—' : `${fine.toFixed(3)} g`}</td>{stoneLess && <><td className="p-2"><input type="number" min="0" step="0.01" value={item.stoneRate} onChange={(event) => setItems((current) => current.map((entry) => entry.productId === item.productId ? { ...entry, stoneRate: event.target.value } : entry))} className="w-24 rounded border p-2" /></td><td className="p-3">₹{(item.stoneWeight * num(item.stoneRate)).toFixed(2)}</td></>}<td className="p-2"><button type="button" aria-label={`Remove ${item.productCode}`} onClick={() => setItems((current) => current.filter((entry) => entry.productId !== item.productId))} className="rounded p-2 text-red-600 hover:bg-red-50"><DeleteOutline /></button></td></tr>;
       }) : <tr><td colSpan={stoneLess ? 10 : 7} className="p-10 text-center text-gray-500">No products added yet</td></tr>}</tbody></table></div></section>
 
       <section className="grid grid-cols-2 md:grid-cols-4 gap-3">{[['Products', totals.products], ['Gross weight', `${totals.gross.toFixed(3)} g`], ['Total Gross Weight (Plain Items)', `${totals.plainGross.toFixed(3)} g`], ['Total Gross Weight (Stone Items)', `${totals.stoneGross.toFixed(3)} g`], ...(stoneLess ? [['Stone weight', `${totals.stone.toFixed(3)} g`]] : []), ['Net weight', `${totals.net.toFixed(3)} g`], ['Fine weight', `${totals.fine.toFixed(3)} g`], ['Total Fine Weight (Plain Items)', `${totals.plainFine.toFixed(3)} g`], ['Total Fine Weight (Stone Items)', `${totals.stoneFine.toFixed(3)} g`], ...(stoneLess ? [['Stone amount', `₹${totals.amount.toFixed(2)}`]] : [])].map(([label, value]) => <div key={label} className="rounded-xl bg-white p-4 shadow-sm"><p className="text-xs text-gray-500">{label}</p><p className="mt-1 font-bold text-matte-black">{value}</p></div>)}</section>

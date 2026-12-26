@@ -7,6 +7,7 @@ import Transaction from '../models/Transaction.js';
 import Voucher from '../models/Voucher.js';
 import { fineWeightFromUnits, fineWeightUnits } from '../utils/fineWeight.js';
 import { checkDraftProducts } from '../utils/voucherDraftProducts.js';
+import { fillDraftFactoryTags } from '../utils/voucherFactoryTags.js';
 import { exactFactoryTag, numberedInventoryIds } from '../utils/factoryTag.js';
 
 const round = (value) => Number(Number(value || 0).toFixed(3));
@@ -59,7 +60,7 @@ export const lookupFactoryProduct = async (req, res) => {
             await checkDraftProducts([match._id], { type: 'factory', draftId: mongoose.Types.ObjectId.isValid(req.query.draftId) ? req.query.draftId : null });
           } catch (error) { unavailableReason = error.message; }
         }
-        products.push({ id: match._id, productCode: match.productCode, category: match.category, status: match.status,
+        products.push({ id: match._id, productCode: match.productCode, factoryTagNumber: match.factoryTagNumber || match.productCode, category: match.category, status: match.status,
           grossWeight: Number(match.weight?.gross || 0), stoneWeight: Number(match.weight?.stone || 0), netWeight: Number(match.weight?.net || 0),
           eligible: !unavailableReason, unavailableReason });
       }
@@ -86,6 +87,7 @@ export const lookupFactoryProduct = async (req, res) => {
     res.json({ product: {
       id: product._id,
       productCode: product.productCode,
+      factoryTagNumber: product.factoryTagNumber || product.productCode,
       category: product.category,
       grossWeight: Number(product.weight?.gross),
       stoneWeight: Number(product.weight?.stone || 0),
@@ -127,6 +129,7 @@ const prepareItems = async (items = [], session, excludeDraftId = null, stoneLes
     return {
       product: product._id,
       productCode: product.productCode,
+      factoryTagNumber: product.factoryTagNumber || product.productCode,
       category: product.category,
       grossWeight: round(gross),
       stoneWeight: round(stone),
@@ -322,7 +325,7 @@ export const getFactoryVoucher = async (req, res) => {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ message: 'Invalid factory voucher ID' });
     const voucher = await FactoryVoucher.findById(req.params.id).lean();
     if (!voucher) return res.status(404).json({ message: 'Factory voucher not found' });
-    res.json({ voucher: withCurrentFineTotal(voucher) });
+    res.json({ voucher: await fillDraftFactoryTags(withCurrentFineTotal(voucher)) });
   } catch (error) {
     res.status(500).json({ message: 'Unable to load factory voucher', error: error.message });
   }

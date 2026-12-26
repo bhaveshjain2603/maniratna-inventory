@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 const itemSchema = new mongoose.Schema({
   product: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', required: true },
   productCode: { type: String, required: true },
+  factoryTagNumber: String,
   category: String,
   grossWeight: { type: Number, required: true },
   stoneWeight: { type: Number, default: null },
