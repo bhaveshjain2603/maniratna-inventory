@@ -15,7 +15,7 @@ export const exportStockAuditPdf = ({ audit, items = [], events = [], summary },
     <td>${index + 1}</td><td class="code">${escapeHtml(item.productCode)}</td>
     <td class="code">${escapeHtml(item.factoryTagNumber || '—')}</td><td>${escapeHtml(item.category)}</td>
     <td>${grams(item.gross)}</td><td>${grams(item.stone)}</td><td>${grams(item.net)}</td>
-    <td>${escapeHtml(status(item))}</td><td class="code">${escapeHtml([item.resolution, item.remarks, item.movement?.reference].filter(Boolean).join(' · ') || '—')}</td>
+    <td>${escapeHtml(status(item))}</td>
   </tr>`).join('');
   const detail = (label, value) => `<div><strong>${label}:</strong> ${escapeHtml(value || '—')}</div>`;
   const total = (label, value) => `<div><span>${label}</span><strong>${escapeHtml(value)}</strong></div>`;
@@ -39,7 +39,7 @@ export const exportStockAuditPdf = ({ audit, items = [], events = [], summary },
       ${detail('Category', audit.category || 'All applicable categories')}${detail('Conducted By', audit.conductorName)}
       ${audit.remarks ? `<div style="grid-column:1/-1"><strong>Remarks:</strong> ${escapeHtml(audit.remarks)}</div>` : ''}
     </section>
-    <table><thead><tr>${['Sl. No.', 'Inventory ID', 'Factory Tag', 'Category', 'Gross', 'Stone', 'Net', 'Status', 'Remarks'].map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>
+    <table><thead><tr>${['Sl. No.', 'Inventory ID', 'Factory Tag', 'Category', 'Gross', 'Stone', 'Net', 'Status'].map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>
     <section class="summary">
       ${total('Expected Products', summary.expected)}${total('Verified Products', summary.verified)}
       ${total('Missing Products', summary.missing)}${total('Unexpected Products', summary.unexpected)}
