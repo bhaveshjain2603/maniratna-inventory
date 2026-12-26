@@ -677,6 +677,9 @@ function StockAuditDetailView() {
   if (!data) return <p className="p-6">Loading stock audit…</p>;
   const { audit, items, events, summary } = data;
   const finalized = audit.status === "Finalized";
+  const scannedItems = items
+    .filter((item) => item.scannedAt)
+    .sort((a, b) => new Date(b.scannedAt) - new Date(a.scannedAt));
   const status = (i) =>
     i.disposition ||
     (i.scannedAt ? (i.expected ? "Verified" : "Unexpected") : "Pending");
@@ -777,6 +780,36 @@ function StockAuditDetailView() {
           </p>
         </section>
       )}
+      <section className={card}>
+        <h2 className="mb-3 text-lg font-semibold">Scanned Products</h2>
+        {!scannedItems.length ? (
+          <p className="text-sm text-gray-500">Scanned products will appear here.</p>
+        ) : (
+          <div className="max-h-[480px] overflow-auto">
+            <table className="w-full min-w-[700px] text-left text-sm">
+              <thead className="sticky top-0 z-10 bg-matte-black text-white">
+                <tr>{["Sl. No.", "Inventory ID", "Factory Tag", "Category", "Gross", "Stone", "Net", "Status"].map((heading) => (
+                  <th key={heading} className="h-10 px-3">{heading}</th>
+                ))}</tr>
+              </thead>
+              <tbody className="divide-y">
+                {scannedItems.map((item, index) => (
+                  <tr key={item._id} className="h-11">
+                    <td className="px-3">{index + 1}</td>
+                    <td className="px-3 font-semibold">{item.productCode}</td>
+                    <td className="px-3">{item.factoryTagNumber || "—"}</td>
+                    <td className="px-3">{item.category}</td>
+                    <td className="px-3">{grams(item.gross)}</td>
+                    <td className="px-3">{grams(item.stone)}</td>
+                    <td className="px-3">{grams(item.net)}</td>
+                    <td className="px-3">{status(item)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
       <section className={card}>
         <h2 className="mb-3 text-lg font-semibold">Weight reconciliation</h2>
         {[
