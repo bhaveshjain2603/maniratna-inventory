@@ -7,7 +7,11 @@ const date = (value) => value ? new Date(value).toLocaleDateString('en-IN') : 'â
 
 export const exportStockAuditPdf = ({ audit, items = [], events = [], summary }) => {
   const status = (item) => item.disposition || (item.scannedAt ? (item.expected ? 'Verified' : 'Unexpected') : 'Pending');
-  const rows = items.map((item, index) => `<tr>
+  const sortedItems = [...items].sort((a, b) =>
+    String(a.category || '').localeCompare(String(b.category || ''), 'en', { sensitivity: 'base' }) ||
+    String(a.productCode || '').localeCompare(String(b.productCode || ''), 'en', { numeric: true, sensitivity: 'base' }),
+  );
+  const rows = sortedItems.map((item, index) => `<tr>
     <td>${index + 1}</td><td class="code">${escapeHtml(item.productCode)}</td>
     <td class="code">${escapeHtml(item.factoryTagNumber || 'â€”')}</td><td>${escapeHtml(item.category)}</td>
     <td>${grams(item.gross)}</td><td>${grams(item.stone)}</td><td>${grams(item.net)}</td>
