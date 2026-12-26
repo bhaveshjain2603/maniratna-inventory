@@ -344,7 +344,7 @@ const VoucherHistoryPage = () => {
                     </td>
                     <td className="p-3">
                       <span
-                        className={`rounded-full px-2 py-1 text-xs ${voucher.status === "Cancelled" ? "bg-red-100 text-red-800" : voucher.status === "Draft" ? "bg-amber-100 text-amber-800" : "bg-green-100 text-green-800"}`}
+                        className={`rounded-full px-2 py-1 text-xs text-center ${voucher.status === "Cancelled" ? "bg-red-100 text-red-800" : voucher.status === "Draft" ? "bg-amber-100 text-amber-800" : "bg-green-100 text-green-800"}`}
                       >
                         {voucher.status}
                       </span>
