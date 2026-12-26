@@ -5,6 +5,16 @@ import Transaction from '../models/Transaction.js';
 import { calculateNetWeight } from '../utils/helpers.js';
 import { exactFactoryTag, numberedInventoryIds } from '../utils/factoryTag.js';
 
+async function originalFactoryTag(product) {
+  if (product.factoryTagNumber) return product.factoryTagNumber;
+  const firstEdit = await Transaction.findOne({
+    product: product._id,
+    'metadata.oldData.productCode': { $type: 'string' },
+  }).sort({ createdAt: 1, _id: 1 }).select('metadata.oldData').lean();
+  return firstEdit?.metadata?.oldData?.factoryTagNumber ||
+    firstEdit?.metadata?.oldData?.productCode || product.productCode;
+}
+
 export const getAllProducts = async (req, res) => {
   try {
     const { category, status, search, grossWeightBucket } = req.query;
@@ -67,7 +77,9 @@ export const getProductById = async (req, res) => {
       return res.status(404).json({ message: 'Product not found' });
     }
 
-    res.json({ product });
+    const value = product.toObject();
+    value.factoryTagNumber = await originalFactoryTag(product);
+    res.json({ product: value });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
   }
@@ -227,6 +239,16 @@ export const updateProduct = async (req, res) => {
 
     // Store old data for transaction
     const oldData = product.toObject();
+
+    // Preserve the original code for legacy products before changing the inventory ID.
+    // Only an explicitly supplied factory tag can replace this value.
+    if (factoryTagNumber !== undefined) {
+      const tag = String(factoryTagNumber).trim();
+      if (!tag) return res.status(400).json({ message: 'Factory tag number is required' });
+      product.factoryTagNumber = tag;
+    } else if (!product.factoryTagNumber) {
+      product.factoryTagNumber = await originalFactoryTag(product);
+    }
 
     if (productCode !== undefined) {
       const nextId = String(productCode).trim().toUpperCase();

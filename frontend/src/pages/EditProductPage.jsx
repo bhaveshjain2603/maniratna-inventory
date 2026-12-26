@@ -17,6 +17,7 @@ const EditProductPage = () => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [duplicateId, setDuplicateId] = useState(null);
+  const [factoryTagEdited, setFactoryTagEdited] = useState(false);
   const navigate = useNavigate();
 
   const categories = [
@@ -55,6 +56,7 @@ const EditProductPage = () => {
       setLoading(true);
       const response = await api.get(`/products/${id}`);
       const product = response.data.product;
+      setFactoryTagEdited(false);
       setFormData({ ...product, factoryTagNumber: product.factoryTagNumber || product.productCode });
     } catch (err) {
       setError('Failed to load product');
@@ -140,6 +142,7 @@ const EditProductPage = () => {
       await api.put(`/products/${id}`, {
         ...formData,
         productCode: inventoryId,
+        factoryTagNumber: factoryTagEdited ? formData.factoryTagNumber : undefined,
         weight: {
           ...formData.weight,
           net: netWeight,
@@ -228,9 +231,12 @@ const EditProductPage = () => {
 
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">Factory Tag Number</label>
-            <input name="factoryTagNumber" value={formData.factoryTagNumber || ''} readOnly
+            <input name="factoryTagNumber" value={formData.factoryTagNumber || ''} onChange={(event) => {
+              setFactoryTagEdited(true);
+              handleChange(event);
+            }} required
               className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm" />
-            <p className="mt-1 text-xs text-gray-500">Used when scanning the factory tag. Changing the inventory ID keeps this value.</p>
+            <p className="mt-1 text-xs text-gray-500">Enter the number printed on the factory tag. Changing the inventory ID keeps this value.</p>
           </div>
 
           <div>
