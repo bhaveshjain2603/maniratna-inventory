@@ -109,7 +109,12 @@ export const startAudit = async (req, res) => {
       }
       const year = date.getUTCFullYear();
       const counter = await Counter.findOneAndUpdate({ _id: `stock-audit-${year}` }, { $inc: { sequence: 1 } }, { upsert: true, new: true, session });
-      const [audit] = await StockAudit.create([{ auditNumber: `AUD-${year}-${String(counter.sequence).padStart(4, '0')}`, auditDate: date, auditType,
+      const existing = await StockAudit.exists({ auditNumber: { $regex: `^AUD-${year}-` } }).session(session);
+      if (!existing) {
+        counter.sequence = 1;
+        await counter.save({ session });
+      }
+      const [audit] = await StockAudit.create([{ auditNumber: `AUD-${year}-${String(counter.sequence).padStart(3, '0')}`, auditDate: date, auditType,
         category: auditType === 'Category' ? category : '', createdBy: req.user.id, conductorName: req.user.name || '', remarks: String(remarks || '') }], { session });
       await StockAuditItem.insertMany(products.map((p) => ({ audit: audit._id, ...snapshot(p), expected: true, draftReservations: reservations.get(String(p._id)) || [] })), { session });
       return audit;
