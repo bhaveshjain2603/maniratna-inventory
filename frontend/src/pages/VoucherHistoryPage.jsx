@@ -441,7 +441,7 @@ const VoucherHistoryPage = () => {
                   {voucher.stoneLess && (
                     <div>
                       <dt className="text-xs text-gray-500">Stone amount</dt>
-                      <dd className="text-right font-medium">₹{Number(voucher.totals?.totalStoneAmount || 0).toFixed(2)}</dd>
+                      <dd className="font-medium">₹{Number(voucher.totals?.totalStoneAmount || 0).toFixed(2)}</dd>
                     </div>
                   )}
                 </dl>
