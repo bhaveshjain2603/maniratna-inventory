@@ -273,3 +273,19 @@ export const finalizeAudit = async (req, res) => {
     res.json({ message: 'Audit finalized' });
   } catch (error) { respondError(res, error); }
 };
+
+export const deleteAudit = async (req, res) => {
+  try {
+    if (!validId(req.params.id)) throw fail('Invalid audit ID');
+    await transaction(async (session) => {
+      const audit = await StockAudit.findOneAndUpdate(
+        { _id: req.params.id }, { $inc: { revision: 1 } }, { new: true, session },
+      );
+      if (!audit) throw fail('Audit not found', 404);
+      await StockAuditItem.deleteMany({ audit: audit._id }, { session });
+      await StockAuditEvent.deleteMany({ audit: audit._id }, { session });
+      await audit.deleteOne({ session });
+    });
+    res.json({ message: 'Stock audit deleted' });
+  } catch (error) { respondError(res, error); }
+};
