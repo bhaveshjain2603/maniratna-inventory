@@ -377,16 +377,16 @@ const ProductsPage = () => {
                     <td className="px-3 md:px-6 py-2 md:py-4 text-xs md:text-sm hidden lg:table-cell">
                       {product.category}
                     </td>
-                    <td className="px-3 md:px-6 py-2 md:py-4 text-xs md:text-sm">
+                    <td className="px-3 text-center md:px-6 py-2 md:py-4 text-xs md:text-sm">
                       {formatWeight(product.weight?.gross)}g
                     </td>
-                    <td className="px-3 md:px-6 py-2 md:py-4 text-xs md:text-sm">
+                    <td className="px-3 text-center md:px-6 py-2 md:py-4 text-xs md:text-sm">
                       {formatWeight(product.weight?.stone)}g
                     </td>
-                    <td className="px-3 md:px-6 py-2 md:py-4 text-xs md:text-sm">
+                    <td className="px-3 text-center md:px-6 py-2 md:py-4 text-xs md:text-sm">
                       {formatWeight(product.weight?.tag)}g
                     </td>
-                    <td className="px-3 md:px-6 py-2 md:py-4 text-xs md:text-sm">
+                    <td className="px-3 text-center md:px-6 py-2 md:py-4 text-xs md:text-sm">
                       {formatWeight(product.weight?.net)}g
                     </td>
                     <td className="px-3 md:px-6 py-2 md:py-4">
