@@ -16,6 +16,7 @@ const EditProductPage = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [duplicateId, setDuplicateId] = useState(null);
   const navigate = useNavigate();
 
   const categories = [
@@ -119,7 +120,11 @@ const EditProductPage = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.productCode || !formData.category) {
+    await saveProduct(formData.productCode);
+  };
+
+  const saveProduct = async (inventoryId) => {
+    if (!inventoryId || !formData.category) {
       setError('Product code and category are required');
       return;
     }
@@ -134,6 +139,7 @@ const EditProductPage = () => {
       );
       await api.put(`/products/${id}`, {
         ...formData,
+        productCode: inventoryId,
         weight: {
           ...formData.weight,
           net: netWeight,
@@ -141,7 +147,11 @@ const EditProductPage = () => {
       });
       navigate('/products');
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to update product');
+      if (err.response?.data?.code === 'DUPLICATE_INVENTORY_ID' && err.response.data.suggestedId) {
+        setDuplicateId(err.response.data.suggestedId);
+      } else {
+        setError(err.response?.data?.message || 'Failed to update product');
+      }
     } finally {
       setSaving(false);
     }
@@ -176,6 +186,25 @@ const EditProductPage = () => {
       {error && (
         <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4 text-xs md:text-sm">
           ⚠️ {error}
+        </div>
+      )}
+
+      {duplicateId && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="duplicate-id-title" className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+            <h2 id="duplicate-id-title" className="text-lg font-bold text-amber-800">Duplicate inventory ID detected</h2>
+            <p className="my-3">Would you like to use the new format <strong>{duplicateId}</strong>?</p>
+            <p className="mb-4 text-sm text-gray-600">The factory tag number will remain unchanged.</p>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setDuplicateId(null)} className="rounded-lg border px-5 py-2">No</button>
+              <button type="button" onClick={() => {
+                const suggestedId = duplicateId;
+                setDuplicateId(null);
+                setFormData((previous) => ({ ...previous, productCode: suggestedId }));
+                void saveProduct(suggestedId);
+              }} className="rounded-lg bg-matte-black px-5 py-2 text-white">Yes</button>
+            </div>
+          </div>
         </div>
       )}
 

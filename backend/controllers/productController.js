@@ -200,6 +200,22 @@ export const createProduct = async (req, res) => {
   }
 };
 
+async function respondWithInventoryIdSuggestion(res, requestedId, productId) {
+  // Reuse the base of an existing numbered ID to avoid nested suffixes.
+  const base = requestedId.replace(/-\d{3,}$/, '') || requestedId;
+  for (let sequence = 1; sequence <= 99999; sequence += 1) {
+    const suggestedId = `${base}-${String(sequence).padStart(3, '0')}`;
+    if (!(await Product.exists({ productCode: suggestedId, _id: { $ne: productId } }))) {
+      return res.status(409).json({
+        code: 'DUPLICATE_INVENTORY_ID',
+        message: 'This inventory ID is already in use',
+        suggestedId,
+      });
+    }
+  }
+  return res.status(409).json({ message: 'No available numbered inventory ID was found' });
+}
+
 export const updateProduct = async (req, res) => {
   try {
     const { weight, productCode, factoryTagNumber, barcode, ...updates } = req.body;
@@ -217,7 +233,7 @@ export const updateProduct = async (req, res) => {
       if (!nextId) return res.status(400).json({ message: 'Inventory ID is required' });
       if (nextId !== product.productCode) {
         const exists = await Product.exists({ productCode: nextId, _id: { $ne: product._id } });
-        if (exists) return res.status(409).json({ message: 'This inventory ID is already in use' });
+        if (exists) return await respondWithInventoryIdSuggestion(res, nextId, product._id);
         product.productCode = nextId;
       }
     }
@@ -298,7 +314,7 @@ export const updateProduct = async (req, res) => {
     });
   } catch (error) {
     if (error.code === 11000 && error.keyPattern?.productCode)
-      return res.status(409).json({ message: 'This inventory ID is already in use' });
+      return await respondWithInventoryIdSuggestion(res, String(req.body.productCode || '').trim().toUpperCase(), req.params.id);
     res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
