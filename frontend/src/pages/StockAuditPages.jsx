@@ -180,7 +180,8 @@ function StockAuditDetailView() {
       if (result.candidates) { setCandidates(result.candidates); return; }
       setCandidates(null); setCode('');
       if (result.exception || result.unexpected) toast.error(result.exception || 'Product recorded outside audit scope');
-      else toast.success(`${result.productCode} verified`);
+      else if (result.verified) toast.success(`${result.productCode || code.trim()} verified`);
+      else toast('Scan recorded. Check the audit list.');
       await load();
     } catch (e) { errorToast(e); setCandidates(null); setCode(''); }
     finally { setBusy(false); requestAnimationFrame(() => scanRef.current?.focus()); }

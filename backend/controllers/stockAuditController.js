@@ -17,7 +17,11 @@ const fail = (message, status = 400) => Object.assign(new Error(message), { stat
 const respondError = (res, error) => res.status(error.status || 500).json({ message: error.status ? error.message : 'Unable to complete stock audit action', error: error.message });
 const transaction = async (work) => {
   const session = await mongoose.startSession();
-  try { return await session.withTransaction(() => work(session)); }
+  let result;
+  try {
+    await session.withTransaction(async () => { result = await work(session); });
+    return result;
+  }
   finally { await session.endSession(); }
 };
 const lockAudit = async (id, session, allowed = ['Draft', 'Review']) => {
