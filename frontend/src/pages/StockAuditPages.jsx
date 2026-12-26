@@ -66,6 +66,7 @@ export function StockAuditDashboard({ history = false }) {
   const [data, setData] = useState(null);
   const [last, setLast] = useState(null);
   const [working, setWorking] = useState(false);
+  const [auditToDelete, setAuditToDelete] = useState(null);
   const viewPdf = async (audit) => {
     const reportWindow = window.open("", "_blank");
     if (!reportWindow) {
@@ -87,15 +88,10 @@ export function StockAuditDashboard({ history = false }) {
     }
   };
   const deleteAudit = async (audit) => {
-    if (
-      !window.confirm(
-        `Delete ${audit.auditNumber} and all its audit findings? This cannot be undone.`,
-      )
-    )
-      return;
     setWorking(true);
     try {
       await api.delete(`/stock-audits/${audit._id}`);
+      setAuditToDelete(null);
       const { data: fresh } = await api.get("/stock-audits");
       setData(fresh);
       setLast(null);
@@ -232,7 +228,7 @@ export function StockAuditDashboard({ history = false }) {
                           title="Delete audit"
                           disabled={working}
                           className="rounded-lg border border-red-300 px-4 py-2 text-red-700"
-                          onClick={() => deleteAudit(a)}
+                          onClick={() => setAuditToDelete(a)}
                         >
                           <DeleteOutline fontSize="small" />
                         </button>
@@ -254,6 +250,22 @@ export function StockAuditDashboard({ history = false }) {
           </button>
         )}
       </section>
+      {auditToDelete && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+          <section role="alertdialog" aria-modal="true" aria-labelledby="delete-audit-title" className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+            <h2 id="delete-audit-title" className="text-xl font-bold text-red-700">Delete stock audit</h2>
+            <p className="mt-3 text-sm text-gray-700">
+              Delete <strong>{auditToDelete.auditNumber}</strong> and all its audit findings? This cannot be undone.
+            </p>
+            <div className="mt-5 flex justify-end gap-3">
+              <button type="button" autoFocus disabled={working} className={outline} onClick={() => setAuditToDelete(null)}>Cancel</button>
+              <button type="button" disabled={working} className="rounded-lg bg-red-700 px-4 py-2 font-semibold text-white disabled:opacity-50" onClick={() => deleteAudit(auditToDelete)}>
+                {working ? "Deleting…" : "Delete audit"}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }
