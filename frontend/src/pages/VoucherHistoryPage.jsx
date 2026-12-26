@@ -317,7 +317,7 @@ const VoucherHistoryPage = () => {
               ) : (
                 data.vouchers.map((voucher) => (
                   <tr key={voucher._id} className="text-sm hover:bg-gray-50">
-                    <td className="p-3 font-semibold text-amber-800">
+                    <td className="p-3 text-center font-semibold text-amber-800">
                       {voucher.voucherNumber}
                     </td>
                     <td className="p-3">
