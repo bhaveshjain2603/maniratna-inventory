@@ -285,9 +285,9 @@ const VoucherHistoryPage = () => {
                   "Date",
                   "Customer",
                   "Products",
-                  "Gross",
-                  "Net",
-                  "Fine",
+                  "Gross Wt.",
+                  "Net Wt.",
+                  "Fine Wt.",
                   "Stone less",
                   "Stone amount",
                   "Status",
@@ -326,18 +326,18 @@ const VoucherHistoryPage = () => {
                       )}
                     </td>
                     <td className="p-3">{voucher.customerSnapshot?.name}</td>
-                    <td className="p-3">{voucher.totals?.totalProducts}</td>
-                    <td className="p-3">
+                    <td className="p-3 text-right">{voucher.totals?.totalProducts}</td>
+                    <td className="p-3 text-right">
                       {weight(voucher.totals?.totalGrossWeight)}
                     </td>
-                    <td className="p-3">
+                    <td className="p-3 text-right">
                       {weight(voucher.totals?.totalNetWeight)}
                     </td>
-                    <td className="p-3">
+                    <td className="p-3 text-right">
                       {weight(voucher.totals?.totalFineWeight, 3)}
                     </td>
                     <td className="p-3">{voucher.stoneLess ? "ON" : "OFF"}</td>
-                    <td className="p-3">
+                    <td className="p-3 text-right">
                       {voucher.stoneLess
                         ? `₹${Number(voucher.totals?.totalStoneAmount || 0).toFixed(2)}`
                         : "—"}
