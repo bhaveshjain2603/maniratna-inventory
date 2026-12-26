@@ -5,7 +5,7 @@ const escapeHtml = (value = '') => String(value ?? '').replace(
 const grams = (value) => `${Number(value || 0).toFixed(3)} g`;
 const date = (value) => value ? new Date(value).toLocaleDateString('en-IN') : '—';
 
-export const exportStockAuditPdf = ({ audit, items = [], events = [], summary }) => {
+export const exportStockAuditPdf = ({ audit, items = [], events = [], summary }, existingWindow = null) => {
   const status = (item) => item.disposition || (item.scannedAt ? (item.expected ? 'Verified' : 'Unexpected') : 'Pending');
   const sortedItems = [...items].sort((a, b) =>
     String(a.category || '').localeCompare(String(b.category || ''), 'en', { sensitivity: 'base' }) ||
@@ -56,7 +56,7 @@ export const exportStockAuditPdf = ({ audit, items = [], events = [], summary })
     <section class="signatures"><span>Conducted By</span><span>Authorized Signature</span></section>
     <footer class="footer">MANIRATNA JEWELS<br>Jewellery That Speaks Your Style.</footer>
     <script>window.onload=()=>setTimeout(()=>window.print(),250)</script></body></html>`;
-  const printWindow = window.open('', '_blank');
+  const printWindow = existingWindow || window.open('', '_blank');
   if (!printWindow) return false;
   printWindow.document.open();
   printWindow.document.write(html);

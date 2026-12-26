@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { PlayArrow, Visibility, PictureAsPdf, DeleteOutline } from '@mui/icons-material';
 import toast from 'react-hot-toast';
 import api from '../utils/api';
 import { exportStockAuditPdf } from '../utils/stockAuditPdf';
-import { createStockAuditFile } from '../utils/stockAuditFile';
 
 const categories = ['Earrings', 'Earrings (Without Tag)', 'Gents Ring', 'Gents Ring (Without Tag)', 'Ladies Ring', 'Ladies Ring (Without Tag)', 'Baby Rings', 'Baby Rings (Without Tag)', 'Couple Ring', 'God Ring', 'Bracelets', 'Chain', 'Baby Bangle', 'Pendant', 'Other'];
 const card = 'rounded-xl bg-white p-4 shadow-sm';
@@ -19,34 +19,15 @@ const Nav = () => <div className="flex flex-wrap gap-2"><Link className={outline
 export function StockAuditDashboard({ history = false }) {
   const [data, setData] = useState(null);
   const [last, setLast] = useState(null);
-  const [pdf, setPdf] = useState(null);
   const [working, setWorking] = useState(false);
-  const pdfUrl = useRef(null);
-  useEffect(() => () => { if (pdfUrl.current) URL.revokeObjectURL(pdfUrl.current); }, []);
-  const closePdf = () => {
-    if (pdfUrl.current) URL.revokeObjectURL(pdfUrl.current);
-    pdfUrl.current = null; setPdf(null);
-  };
   const viewPdf = async (audit) => {
+    const reportWindow = window.open('', '_blank');
+    if (!reportWindow) { toast.error('Allow popups to view the PDF report'); return; }
     setWorking(true);
     try {
       const { data: report } = await api.get(`/stock-audits/${audit._id}/report`);
-      const blob = await createStockAuditFile(report);
-      if (pdfUrl.current) URL.revokeObjectURL(pdfUrl.current);
-      const url = URL.createObjectURL(blob);
-      pdfUrl.current = url;
-      setPdf({ blob, url, name: `${audit.auditNumber}.pdf` });
-    } catch (e) { errorToast(e); } finally { setWorking(false); }
-  };
-  const sharePdf = async () => {
-    const file = new File([pdf.blob], pdf.name, { type: 'application/pdf' });
-    if (navigator.canShare?.({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: pdf.name }); }
-      catch (e) { if (e.name !== 'AbortError') toast.error('Sharing failed. Download the PDF to share it.'); }
-    } else {
-      const link = document.createElement('a'); link.href = pdf.url; link.download = pdf.name; link.click();
-      toast.success('PDF downloaded for sharing');
-    }
+      if (!exportStockAuditPdf(report, reportWindow)) throw new Error('Unable to open report');
+    } catch (e) { reportWindow.close(); errorToast(e); } finally { setWorking(false); }
   };
   const deleteAudit = async (audit) => {
     if (!window.confirm(`Delete ${audit.auditNumber} and all its audit findings? This cannot be undone.`)) return;
@@ -88,22 +69,13 @@ export function StockAuditDashboard({ history = false }) {
             <td className="p-3 font-semibold">{a.auditNumber}</td><td className="p-3">{date(a.auditDate)}</td><td className="p-3">{a.auditType}{a.category ? ` · ${a.category}` : ''}</td>
             <td className="p-3">{a.counts.verified || 0} / {a.counts.expected || 0}</td><td className="p-3">{a.counts.missing || 0}</td><td className="p-3">{a.status}</td>
             <td className="p-3"><div className="flex flex-wrap items-center gap-2">
-              <Link className="text-amber-800 underline" to={`/stock-audits/${a._id}`}>{a.status === 'Finalized' ? 'View' : 'Resume'}</Link>
-              <button type="button" disabled={working} className={outline} onClick={() => viewPdf(a)}>PDF</button>
-              <button type="button" disabled={working} className="rounded-lg border border-red-300 px-3 py-2 text-red-700" onClick={() => deleteAudit(a)}>Delete</button>
+              <Link aria-label={a.status === 'Finalized' ? 'View audit' : 'Resume audit'} title={a.status === 'Finalized' ? 'View audit' : 'Resume audit'} className={outline} to={`/stock-audits/${a._id}`}>{a.status === 'Finalized' ? <Visibility fontSize="small" /> : <PlayArrow fontSize="small" />}</Link>
+              <button type="button" aria-label="View PDF report" title="View PDF report" disabled={working} className={outline} onClick={() => viewPdf(a)}><PictureAsPdf fontSize="small" /></button>
+              <button type="button" aria-label="Delete audit" title="Delete audit" disabled={working} className="rounded-lg border border-red-300 px-4 py-2 text-red-700" onClick={() => deleteAudit(a)}><DeleteOutline fontSize="small" /></button>
             </div></td>
           </tr>)}</tbody></table></div>}
       {history && data && data.audits.length < data.total && <button type="button" className={`${outline} mt-3`} onClick={loadMore}>Load more</button>}
     </section>
-    {pdf && <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
-      <section role="dialog" aria-modal="true" className="flex h-[90vh] w-full max-w-4xl flex-col gap-3 rounded-xl bg-white p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">{pdf.name}</h2>
-          <div className="flex gap-2"><a className={outline} href={pdf.url} download={pdf.name}>Download</a>
-            <button type="button" className={button} onClick={sharePdf}>Share PDF</button>
-            <button type="button" className={outline} onClick={closePdf}>Close</button></div></div>
-        <iframe title="Stock audit PDF preview" src={pdf.url} className="min-h-0 w-full flex-1 rounded border" />
-      </section>
-    </div>}
   </div>;
 }
 
