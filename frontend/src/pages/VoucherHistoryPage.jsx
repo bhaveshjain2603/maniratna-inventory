@@ -337,7 +337,7 @@ const VoucherHistoryPage = () => {
                       {weight(voucher.totals?.totalFineWeight, 3)}
                     </td>
                     <td className="p-3">{voucher.stoneLess ? "ON" : "OFF"}</td>
-                    <td className="p-3 text-right">
+                    <td className="p-3">
                       {voucher.stoneLess
                         ? `₹${Number(voucher.totals?.totalStoneAmount || 0).toFixed(2)}`
                         : "—"}

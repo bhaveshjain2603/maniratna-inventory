@@ -120,7 +120,7 @@ const FactoryVoucherHistoryPage = () => {
         </select>
       </section>
       <section className="overflow-hidden rounded-xl bg-white shadow-sm">
-        <div className="divide-y md:hidden">
+        <div className="divide-y xl:hidden">
           {loading ? <p className="p-8 text-center">Loading factory vouchers…</p> :
             !data.vouchers.length ? <p className="p-8 text-center text-gray-500">No factory vouchers found</p> :
             data.vouchers.map((voucher) => {
@@ -156,7 +156,7 @@ const FactoryVoucherHistoryPage = () => {
               </article>;
             })}
         </div>
-        <div className="hidden overflow-x-auto md:block">
+        <div className="hidden overflow-x-auto xl:block">
           <table className="w-full min-w-[850px]">
             <thead className="bg-matte-black text-left text-xs text-white">
               <tr>
