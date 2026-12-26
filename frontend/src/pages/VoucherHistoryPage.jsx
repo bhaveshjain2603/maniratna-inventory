@@ -293,7 +293,7 @@ const VoucherHistoryPage = () => {
                   "Status",
                   "Actions",
                 ].map((head) => (
-                  <th key={head} className={head === "Stone amount" ? "p-3" : "p-3 text-center"}>
+                  <th key={head}>
                     {head}
                   </th>
                 ))}
