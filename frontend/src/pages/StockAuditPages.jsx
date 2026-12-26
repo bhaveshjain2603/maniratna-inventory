@@ -157,9 +157,9 @@ export function StockAuditDashboard({ history = false }) {
           {history ? "All audits" : "Recent audits"}
         </h2>
         {!data ? (
-          <p>Loading audits…</p>
+          <p className="text-center">Loading audits…</p>
         ) : !data.audits.length ? (
-          <p className="text-gray-500">No audits yet.</p>
+          <p className="text-gray-500 text-center">No audits yet.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[650px] text-left text-sm">
@@ -674,7 +674,7 @@ function StockAuditDetailView() {
         <Nav />
       </div>
     );
-  if (!data) return <p className="p-6">Loading stock audit…</p>;
+  if (!data) return <p className="p-6 text-center">Loading stock audit…</p>;
   const { audit, items, events, summary } = data;
   const finalized = audit.status === "Finalized";
   const scannedItems = items
