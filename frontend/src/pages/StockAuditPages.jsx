@@ -148,7 +148,16 @@ const EventEditor = ({ event, auditId, onSaved }) => {
 
 export function StockAuditDetail() {
   const { id } = useParams();
+  // Reserved paths must never be sent to the audit detail API.
+  if (id === 'new' || id === 'create') return <StockAuditCreate />;
+  if (id === 'history') return <StockAuditDashboard history />;
+  return <StockAuditDetailView key={id} />;
+}
+
+function StockAuditDetailView() {
+  const { id } = useParams();
   const [data, setData] = useState(null);
+  const [loadError, setLoadError] = useState('');
   const [code, setCode] = useState('');
   const [candidates, setCandidates] = useState(null);
   const [filter, setFilter] = useState('All');
@@ -157,8 +166,12 @@ export function StockAuditDetail() {
   const load = async () => {
     const response = await api.get(`/stock-audits/${id}`);
     setData(response.data);
+    setLoadError('');
   };
-  useEffect(() => { load().catch(errorToast); }, [id]);
+  useEffect(() => { load().catch((error) => {
+    setLoadError(error.response?.data?.message || 'Unable to load stock audit');
+    errorToast(error);
+  }); }, [id]);
   const scan = async (productId) => {
     if (!code.trim() || busy) return;
     setBusy(true);
@@ -177,6 +190,7 @@ export function StockAuditDetail() {
     try { await api.post(`/stock-audits/${id}/${name}`); await load(); toast.success(name === 'review' ? 'Audit ready for review' : 'Audit finalized'); }
     catch (e) { errorToast(e); } finally { setBusy(false); }
   };
+  if (loadError) return <div className="space-y-3 p-6"><p>{loadError}</p><Nav /></div>;
   if (!data) return <p className="p-6">Loading stock audit…</p>;
   const { audit, items, events, summary } = data;
   const finalized = audit.status === 'Finalized';
