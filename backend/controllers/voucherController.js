@@ -6,7 +6,7 @@ import Voucher from "../models/Voucher.js";
 import VoucherCounter from "../models/VoucherCounter.js";
 import VoucherNumberReservation from "../models/VoucherNumberReservation.js";
 import { checkDraftProducts } from "../utils/voucherDraftProducts.js";
-import { fillDraftFactoryTags } from '../utils/voucherFactoryTags.js';
+import { fillVoucherFactoryTags } from '../utils/voucherFactoryTags.js';
 import { exactFactoryTag, numberedInventoryIds } from '../utils/factoryTag.js';
 import {
   fineWeightFromUnits,
@@ -679,7 +679,7 @@ export const getVouchers = async (req, res) => {
       value.totals.totalFineWeight = totalFineWeightFromItems(value.items);
     });
     res.json({
-      vouchers: normalizedVouchers,
+      vouchers: await fillVoucherFactoryTags(normalizedVouchers),
       total,
       page,
       pages: Math.ceil(total / limit),
@@ -700,7 +700,8 @@ export const getVoucher = async (req, res) => {
     const [value] = await hydrateVoucherStoneWeights([voucher]);
     value.totals ||= {};
     value.totals.totalFineWeight = totalFineWeightFromItems(value.items);
-    res.json({ voucher: await fillDraftFactoryTags(value) });
+    const [voucherWithTags] = await fillVoucherFactoryTags([value]);
+    res.json({ voucher: voucherWithTags });
   } catch (error) {
     res
       .status(500)

@@ -43,7 +43,7 @@ const FactoryVoucherDetailPage = () => {
             {orderedItems.map((item, index) => (
               <tr key={`${item.productCode}-${index}`}>
                 <td className="p-3 text-center">{index + 1}</td>
-                <td className="p-3 text-left font-semibold">{item.productCode}</td>
+                <td className="p-3 text-left font-semibold">{item.factoryTagNumber || item.productCode}</td>
                 <td className="p-3 text-center">{Number(item.grossWeight).toFixed(3)} g</td>
                 {voucher.stoneLess !== false && <td className="p-3 text-center">{item.stoneWeight == null ? '—' : `${Number(item.stoneWeight).toFixed(3)} g`}</td>}
                 <td className="p-3 text-center">{Number(item.netWeight ?? item.grossWeight).toFixed(3)} g</td>

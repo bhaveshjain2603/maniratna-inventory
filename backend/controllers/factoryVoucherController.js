@@ -7,7 +7,7 @@ import Transaction from '../models/Transaction.js';
 import Voucher from '../models/Voucher.js';
 import { fineWeightFromUnits, fineWeightUnits } from '../utils/fineWeight.js';
 import { checkDraftProducts } from '../utils/voucherDraftProducts.js';
-import { fillDraftFactoryTags } from '../utils/voucherFactoryTags.js';
+import { fillVoucherFactoryTags } from '../utils/voucherFactoryTags.js';
 import { exactFactoryTag, numberedInventoryIds } from '../utils/factoryTag.js';
 
 const round = (value) => Number(Number(value || 0).toFixed(3));
@@ -314,7 +314,7 @@ export const getFactoryVouchers = async (req, res) => {
       FactoryVoucher.find(filter).sort({ voucherDate: -1, createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
       FactoryVoucher.countDocuments(filter),
     ]);
-    res.json({ vouchers: vouchers.map(withCurrentFineTotal), total, page, pages: Math.ceil(total / limit) });
+    res.json({ vouchers: await fillVoucherFactoryTags(vouchers.map(withCurrentFineTotal)), total, page, pages: Math.ceil(total / limit) });
   } catch (error) {
     res.status(500).json({ message: 'Unable to load factory vouchers', error: error.message });
   }
@@ -325,7 +325,8 @@ export const getFactoryVoucher = async (req, res) => {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ message: 'Invalid factory voucher ID' });
     const voucher = await FactoryVoucher.findById(req.params.id).lean();
     if (!voucher) return res.status(404).json({ message: 'Factory voucher not found' });
-    res.json({ voucher: await fillDraftFactoryTags(withCurrentFineTotal(voucher)) });
+    const [voucherWithTags] = await fillVoucherFactoryTags([withCurrentFineTotal(voucher)]);
+    res.json({ voucher: voucherWithTags });
   } catch (error) {
     res.status(500).json({ message: 'Unable to load factory voucher', error: error.message });
   }

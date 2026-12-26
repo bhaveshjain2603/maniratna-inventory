@@ -22,7 +22,7 @@ export const exportFactoryVoucherPdf = (voucher) => {
   const rows = sortVoucherItemsPlainFirst(voucher.items || [])
     .map(
       (item, index) =>
-        `<tr><td>${index + 1}</td><td class="product-code">${escapeHtml(item.productCode)}</td><td>${fixed(item.grossWeight, 3)}</td>${stoneLess ? `<td>${fixed(item.stoneWeight, 3)}</td>` : ""}<td>${fixed(stoneLess ? item.netWeight : item.grossWeight, 3)}</td><td>${item.percentage == null ? "—" : `${fixed(item.percentage, 2)}%`}</td><td>${item.percentage == null ? "—" : fixed(item.fineWeight, 3)}</td>${stoneLess ? `<td class="stone-amount">${item.stoneAmount == null ? "—" : `₹${fixed(item.stoneAmount, 2)}`}</td>` : ""}</tr>`,
+        `<tr><td>${index + 1}</td><td class="product-code">${escapeHtml(item.factoryTagNumber || item.productCode)}</td><td>${fixed(item.grossWeight, 3)}</td>${stoneLess ? `<td>${fixed(item.stoneWeight, 3)}</td>` : ""}<td>${fixed(stoneLess ? item.netWeight : item.grossWeight, 3)}</td><td>${item.percentage == null ? "—" : `${fixed(item.percentage, 2)}%`}</td><td>${item.percentage == null ? "—" : fixed(item.fineWeight, 3)}</td>${stoneLess ? `<td class="stone-amount">${item.stoneAmount == null ? "—" : `₹${fixed(item.stoneAmount, 2)}`}</td>` : ""}</tr>`,
     )
     .join("");
   const totals = voucher.totals || {};

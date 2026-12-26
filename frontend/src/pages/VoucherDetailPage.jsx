@@ -162,9 +162,9 @@ const VoucherDetailPage = () => {
           </thead>
           <tbody className="divide-y">
             {sortVoucherItemsPlainFirst(voucher.items).map((item, index) => (
-              <tr key={item.productCode}>
+              <tr key={String(item.product || item.productCode)}>
                 <td className="p-3 text-center">{index + 1}</td>
-                <td className="p-3 font-semibold">{item.productCode}</td>
+                <td className="p-3 font-semibold">{item.factoryTagNumber || item.productCode}</td>
                 <td className="p-3 text-center">{Number(item.grossWeight).toFixed(3)}</td>
                 {stoneLess && (
                   <td className="p-3 text-center">
