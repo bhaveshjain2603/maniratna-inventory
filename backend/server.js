@@ -9,6 +9,7 @@ import analyticsRoutes from './routes/analytics.js';
 import stockOutRoutes from './routes/stockOutRoutes.js';
 import voucherRoutes from './routes/vouchers.js';
 import factoryVoucherRoutes from './routes/factoryVouchers.js';
+import stockAuditRoutes from './routes/stockAudits.js';
 
 dotenv.config();
 
@@ -35,6 +36,7 @@ app.use('/api/analytics', analyticsRoutes);
 app.use('/api/stock-out', stockOutRoutes);
 app.use('/api/vouchers', voucherRoutes);
 app.use('/api/factory-vouchers', factoryVoucherRoutes);
+app.use('/api/stock-audits', stockAuditRoutes);
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {

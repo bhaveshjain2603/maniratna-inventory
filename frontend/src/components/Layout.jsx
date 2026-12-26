@@ -13,6 +13,7 @@ import {
   Security as SecurityIcon,
   ConfirmationNumber as VoucherIcon,
   Factory as FactoryIcon,
+  FactCheck as AuditIcon,
 } from '@mui/icons-material';
 
 const Layout = () => {
@@ -54,6 +55,7 @@ const Layout = () => {
     { label: 'Transactions', icon: <ReceiptIcon />, path: '/transactions' },
     { label: 'Voucher', icon: <VoucherIcon />, path: '/vouchers' },
     { label: 'Factory', icon: <FactoryIcon />, path: '/factory' },
+    { label: 'Stock Audit', icon: <AuditIcon />, path: '/stock-audits' },
     { label: 'Reports', icon: <AssessmentIcon />, path: '/reports' },
   ];
 

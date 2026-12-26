@@ -1,0 +1,231 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import api from '../utils/api';
+
+const categories = ['Earrings', 'Earrings (Without Tag)', 'Gents Ring', 'Gents Ring (Without Tag)', 'Ladies Ring', 'Ladies Ring (Without Tag)', 'Baby Rings', 'Baby Rings (Without Tag)', 'Couple Ring', 'God Ring', 'Bracelets', 'Chain', 'Baby Bangle', 'Pendant', 'Other'];
+const card = 'rounded-xl bg-white p-4 shadow-sm';
+const button = 'rounded-lg bg-matte-black px-4 py-2 font-semibold text-white disabled:opacity-50';
+const outline = 'rounded-lg border border-gray-300 px-4 py-2 font-medium';
+const input = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2';
+const grams = (n) => `${Number(n || 0).toFixed(3)} g`;
+const date = (d) => d ? new Date(d).toLocaleDateString('en-IN') : '—';
+const errorToast = (e) => toast.error(e.response?.data?.message || 'Unable to complete stock audit action');
+const Cards = ({ values }) => <section className="grid grid-cols-2 gap-3 md:grid-cols-4">{values.map(([label, value]) => <div key={label} className={card}><p className="text-xs text-gray-500">{label}</p><p className="mt-1 font-bold">{value}</p></div>)}</section>;
+const Nav = () => <div className="flex flex-wrap gap-2"><Link className={outline} to="/stock-audits">Dashboard</Link><Link className={outline} to="/stock-audits/history">History</Link><Link className={button} to="/stock-audits/new">Start New Audit</Link></div>;
+
+export function StockAuditDashboard({ history = false }) {
+  const [data, setData] = useState(null);
+  const [last, setLast] = useState(null);
+  useEffect(() => {
+    api.get('/stock-audits').then(async ({ data: result }) => {
+      setData(result);
+      if (result.lastCompletedId) {
+        const response = await api.get(`/stock-audits/${result.lastCompletedId}`);
+        setLast(response.data);
+      }
+    }).catch(errorToast);
+  }, []);
+  const loadMore = async () => {
+    try {
+      const { data: next } = await api.get('/stock-audits', { params: { page: data.page + 1 } });
+      setData((old) => ({ ...next, audits: [...old.audits, ...next.audits] }));
+    } catch (e) { errorToast(e); }
+  };
+  return <div className="mx-auto max-w-6xl space-y-5">
+    <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">{history ? 'Stock Audit History' : 'Stock Audit'}</h1><Nav /></div>
+    {!history && <Cards values={[
+      ['Available tagged stock', data?.availableStock ?? '—'], ['Last audit', date(last?.audit.auditDate)],
+      ['Products verified', last?.summary.verified ?? '—'], ['Missing products', last?.summary.missing ?? '—'],
+      ['Unexpected products', last?.summary.unexpected ?? '—'], ['Accuracy', last ? `${last.summary.accuracy}%` : '—'],
+    ]} />}
+    <section className={card}><h2 className="mb-3 text-lg font-semibold">{history ? 'All audits' : 'Recent audits'}</h2>
+      {!data ? <p>Loading audits…</p> : !data.audits.length ? <p className="text-gray-500">No audits yet.</p> :
+        <div className="overflow-x-auto"><table className="w-full min-w-[650px] text-left text-sm"><thead className="bg-matte-black text-white"><tr>{['Audit', 'Date', 'Type', 'Verified / Expected', 'Missing', 'Status', 'Action'].map((h) => <th key={h} className="p-3">{h}</th>)}</tr></thead>
+          <tbody className="divide-y">{(history ? data.audits : data.audits.slice(0, 5)).map((a) => <tr key={a._id}>
+            <td className="p-3 font-semibold">{a.auditNumber}</td><td className="p-3">{date(a.auditDate)}</td><td className="p-3">{a.auditType}{a.category ? ` · ${a.category}` : ''}</td>
+            <td className="p-3">{a.counts.verified || 0} / {a.counts.expected || 0}</td><td className="p-3">{a.counts.missing || 0}</td><td className="p-3">{a.status}</td>
+            <td className="p-3"><Link className="text-amber-800 underline" to={`/stock-audits/${a._id}`}>{a.status === 'Finalized' ? 'View' : 'Resume'}</Link></td>
+          </tr>)}</tbody></table></div>}
+      {history && data && data.audits.length < data.total && <button type="button" className={`${outline} mt-3`} onClick={loadMore}>Load more</button>}
+    </section>
+  </div>;
+}
+
+const CandidatePicker = ({ candidates, onSelect, onClose }) => <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+  <section role="dialog" aria-modal="true" className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-5">
+    <h2 className="text-lg font-bold">Select the matching in-stock product</h2>
+    <p className="my-2 text-sm text-gray-600">Compare the inventory ID and weights with the physical tag.</p>
+    <div className="space-y-2">{candidates.map((p) => <button key={String(p.product || p._id)} type="button" onClick={() => onSelect(p)} className="block w-full rounded-lg border p-3 text-left hover:border-gold">
+      <span className="font-semibold">{p.productCode} · {p.category}</span>
+      <span className="block text-sm">Tag {p.factoryTagNumber || p.productCode} · Gross {grams(p.gross ?? p.weight?.gross)} · Stone {grams(p.stone ?? p.weight?.stone)} · Net {grams(p.net ?? p.weight?.net)}</span>
+      {p.verified && <span className="text-xs text-amber-700">Already verified</span>}
+    </button>)}</div>
+    <button type="button" className={`${outline} mt-4`} onClick={onClose}>Cancel</button>
+  </section>
+</div>;
+
+export function StockAuditCreate() {
+  const navigate = useNavigate();
+  const [type, setType] = useState('Full');
+  const [category, setCategory] = useState('');
+  const [auditDate, setAuditDate] = useState(new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10));
+  const [remarks, setRemarks] = useState('');
+  const [code, setCode] = useState('');
+  const [selected, setSelected] = useState([]);
+  const [candidates, setCandidates] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const select = (p) => {
+    const id = String(p._id || p.product);
+    if (selected.some((s) => String(s._id || s.product) === id)) { toast.error('Product already selected'); return; }
+    setSelected((old) => [...old, p]); setCandidates(null); setCode('');
+  };
+  const lookup = async () => {
+    if (!code.trim()) return;
+    try {
+      const { data } = await api.get(`/products/tag/${encodeURIComponent(code.trim())}`);
+      const matches = data.products.filter((p) => p.status === 'In Stock');
+      if (!matches.length) return toast.error('No matching in-stock product');
+      if (matches.length === 1) select(matches[0]); else setCandidates(matches);
+    } catch (e) { errorToast(e); }
+  };
+  const start = async (e) => {
+    e.preventDefault(); setBusy(true);
+    try {
+      const { data } = await api.post('/stock-audits', { auditType: type, category, auditDate, remarks, productIds: selected.map((p) => p._id || p.product) });
+      navigate(`/stock-audits/${data.audit._id}`);
+    } catch (err) { errorToast(err); } finally { setBusy(false); }
+  };
+  return <div className="mx-auto max-w-3xl space-y-5"><Nav /><h1 className="text-2xl font-bold">Start New Stock Audit</h1>
+    <form onSubmit={start} className={`${card} space-y-4`}>
+      <label className="block text-sm">Audit date<input type="date" required className={input} value={auditDate} onChange={(e) => setAuditDate(e.target.value)} /></label>
+      <label className="block text-sm">Audit type<select className={input} value={type} onChange={(e) => setType(e.target.value)}><option value="Full">Full Stock Audit</option><option value="Category">Category Audit</option><option value="Selected">Selected Product Audit</option></select></label>
+      {type === 'Category' && <label className="block text-sm">Category<select required className={input} value={category} onChange={(e) => setCategory(e.target.value)}><option value="">Select category</option>{categories.map((c) => <option key={c}>{c}</option>)}</select></label>}
+      {type === 'Selected' && <div className="space-y-2"><label className="text-sm">Scan or enter a tag</label><div className="flex gap-2"><input className={input} value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); lookup(); } }} /><button type="button" className={button} onClick={lookup}>Add</button></div>
+        {selected.map((p) => <div key={String(p._id || p.product)} className="flex justify-between rounded border p-2 text-sm">{p.productCode}<button type="button" onClick={() => setSelected((old) => old.filter((s) => s !== p))}>Remove</button></div>)}</div>}
+      <label className="block text-sm">Remarks<textarea className={input} value={remarks} onChange={(e) => setRemarks(e.target.value)} /></label>
+      <button disabled={busy} className={button}>Start Audit</button>
+    </form>
+    {candidates && <CandidatePicker candidates={candidates} onSelect={select} onClose={() => setCandidates(null)} />}
+  </div>;
+}
+
+const ItemEditor = ({ item, auditId, onSaved }) => {
+  const [actual, setActual] = useState(item.actualGross ?? '');
+  const [tolerance, setTolerance] = useState(item.tolerance ?? 0.002);
+  const [quantity, setQuantity] = useState(item.quantity ?? '');
+  const [remarks, setRemarks] = useState(item.remarks || '');
+  const [resolution, setResolution] = useState(item.resolution || '');
+  const save = async () => {
+    try {
+      await api.patch(`/stock-audits/${auditId}/items/${item._id}`, { actualGross: actual, tolerance, quantity, remarks, resolution });
+      toast.success('Audit item saved'); await onSaved();
+    } catch (e) { errorToast(e); }
+  };
+  return <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-semibold">Weight and review details</summary>
+    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+      <label className="text-sm">Actual gross (g)<input type="number" min="0" step="0.001" className={input} value={actual} onChange={(e) => setActual(e.target.value)} /></label>
+      <label className="text-sm">Tolerance (g)<input type="number" min="0" step="0.001" className={input} value={tolerance} onChange={(e) => setTolerance(e.target.value)} /></label>
+      {item.category.includes('Without Tag') && <label className="text-sm">Physical quantity<input type="number" min="0" step="1" className={input} value={quantity} onChange={(e) => setQuantity(e.target.value)} /></label>}
+      <label className="text-sm">Resolution<select className={input} value={resolution} onChange={(e) => setResolution(e.target.value)}>
+        {['', 'Located', 'With customer', 'Sent to factory', 'Transaction pending', 'Physical stock missing', 'Under investigation', 'Weight reviewed', 'Outside audit scope'].map((r) => <option key={r} value={r}>{r || 'Select reason'}</option>)}
+      </select></label>
+      <label className="text-sm">Remarks<input className={input} value={remarks} onChange={(e) => setRemarks(e.target.value)} /></label>
+    </div><button type="button" className={`${button} mt-3`} onClick={save}>Save details</button>
+  </details>;
+};
+
+const EventEditor = ({ event, auditId, onSaved }) => {
+  const [remarks, setRemarks] = useState(event.remarks || '');
+  return <div className="space-y-2 rounded-lg border p-3"><p className="font-semibold">{event.code} · {event.reason}</p>
+    <input className={input} placeholder="Review reason" value={remarks} onChange={(e) => setRemarks(e.target.value)} />
+    <button type="button" className={outline} onClick={async () => {
+      try { await api.patch(`/stock-audits/${auditId}/events/${event._id}`, { remarks }); await onSaved(); }
+      catch (e) { errorToast(e); }
+    }}>Save reason</button>
+  </div>;
+};
+
+export function StockAuditDetail() {
+  const { id } = useParams();
+  const [data, setData] = useState(null);
+  const [code, setCode] = useState('');
+  const [candidates, setCandidates] = useState(null);
+  const [filter, setFilter] = useState('All');
+  const [busy, setBusy] = useState(false);
+  const scanRef = useRef(null);
+  const load = async () => {
+    const response = await api.get(`/stock-audits/${id}`);
+    setData(response.data);
+  };
+  useEffect(() => { load().catch(errorToast); }, [id]);
+  const scan = async (productId) => {
+    if (!code.trim() || busy) return;
+    setBusy(true);
+    try {
+      const { data: result } = await api.post(`/stock-audits/${id}/scan`, { code: code.trim(), productId });
+      if (result.candidates) { setCandidates(result.candidates); return; }
+      setCandidates(null); setCode('');
+      if (result.exception || result.unexpected) toast.error(result.exception || 'Product recorded outside audit scope');
+      else toast.success(`${result.productCode} verified`);
+      await load();
+    } catch (e) { errorToast(e); setCandidates(null); setCode(''); }
+    finally { setBusy(false); requestAnimationFrame(() => scanRef.current?.focus()); }
+  };
+  const action = async (name) => {
+    setBusy(true);
+    try { await api.post(`/stock-audits/${id}/${name}`); await load(); toast.success(name === 'review' ? 'Audit ready for review' : 'Audit finalized'); }
+    catch (e) { errorToast(e); } finally { setBusy(false); }
+  };
+  if (!data) return <p className="p-6">Loading stock audit…</p>;
+  const { audit, items, events, summary } = data;
+  const finalized = audit.status === 'Finalized';
+  const status = (i) => i.disposition || (i.scannedAt ? (i.expected ? 'Verified' : 'Unexpected') : 'Pending');
+  const visible = items.filter((i) => filter === 'All' || (filter === 'Verified' && i.scannedAt && i.expected) ||
+    (filter === 'Not Yet Scanned' && i.expected && !i.scannedAt) ||
+    (filter === 'Unexpected' && !i.expected) ||
+    (filter === 'Discrepancies' && ['Missing', 'Unexpected', 'Weight Mismatch', 'Moved During Audit'].includes(status(i))));
+  const weightCards = (w) => [['Gross', grams(w.gross)], ['Plain gross', grams(w.plainGross)], ['Stone items gross', grams(w.stoneGross)], ['Stone', grams(w.stone)], ['Net', grams(w.net)]];
+  return <div className="mx-auto max-w-6xl space-y-5">
+    <style>{`@media print { html, body, #root, #root * { overflow: visible !important; } body, #root, #root > div { height: auto !important; } body * { visibility: hidden !important; } #stock-audit-print, #stock-audit-print * { visibility: visible !important; } #stock-audit-print { display: block !important; position: absolute; top: 0; left: 0; width: 100%; } #stock-audit-print td, #stock-audit-print th { border-bottom: 1px solid #ccc; padding: 4px; } }`}</style>
+    <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-sm text-gray-500">Stock Audit · {audit.status}</p><h1 className="text-2xl font-bold">{audit.auditNumber}</h1></div><Nav /></div>
+    <section className={card}><p>{audit.auditType} {audit.category && `· ${audit.category}`} · {date(audit.auditDate)} · {audit.conductorName}</p>{audit.remarks && <p className="text-sm text-gray-600">{audit.remarks}</p>}</section>
+    <Cards values={[[ 'Expected', summary.expected ], ['Verified', summary.verified], ['Remaining', summary.remaining], ['Unexpected', summary.unexpected], ['Missing', summary.missing], ['Moved during audit', summary.moved], ['Weight mismatches', summary.mismatches], ['Accuracy', `${summary.accuracy}%`]]} />
+    {!finalized && <section className={card}><form onSubmit={(e) => { e.preventDefault(); scan(); }} className="flex gap-2">
+      <input ref={scanRef} autoFocus className={input} placeholder="Scan or enter factory tag / inventory ID" value={code} onChange={(e) => setCode(e.target.value)} />
+      <button disabled={busy} className={button}>Verify</button></form>
+      <div className="mt-3 flex flex-wrap gap-2"><button disabled={busy} className={outline} onClick={() => action('review')}>Review Audit</button>
+        {audit.status === 'Review' && <button disabled={busy} className={button} onClick={() => { if (window.confirm('Finalize this audit? Findings will be locked.')) action('finalize'); }}>Finalize Audit</button>}
+        <Link to="/stock-audits/history" className={outline}>Save and return to history</Link></div>
+      <p className="mt-2 text-xs text-gray-500">Scans and saved details are stored immediately. Review discrepancies before finalizing.</p>
+    </section>}
+    <section className={card}><h2 className="mb-3 text-lg font-semibold">Weight reconciliation</h2>
+      {[['Expected', summary.expectedWeight], ['Verified', summary.verifiedWeight], ['Pending', summary.pendingWeight]].map(([label, w]) => <div key={label} className="mb-3"><p className="font-semibold">{label}</p><div className="grid grid-cols-2 gap-2 md:grid-cols-5">{weightCards(w).map(([k, v]) => <div key={k} className="rounded bg-gray-50 p-2 text-sm">{k}<br/><b>{v}</b></div>)}</div></div>)}
+    </section>
+    <section className={card}><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-semibold">Audit products</h2>
+      <select className={outline} value={filter} onChange={(e) => setFilter(e.target.value)}>{['All', 'Verified', 'Not Yet Scanned', 'Unexpected', 'Discrepancies'].map((f) => <option key={f}>{f}</option>)}</select></div>
+      <div className="overflow-x-auto"><table className="w-full min-w-[650px] text-left text-sm"><thead className="bg-matte-black text-white"><tr>{['Inventory ID / Tag', 'Category', 'Gross', 'Stone', 'Net', 'Status'].map((h) => <th key={h} className="p-3">{h}</th>)}</tr></thead>
+        <tbody className="divide-y">{visible.map((i) => <React.Fragment key={i._id}><tr><td className="p-3 font-semibold">{i.productCode}<span className="block text-xs font-normal">{i.factoryTagNumber}</span></td>
+          <td className="p-3">{i.category}</td><td className="p-3">{grams(i.gross)}</td><td className="p-3">{grams(i.stone)}</td><td className="p-3">{grams(i.net)}</td>
+          <td className="p-3">{status(i)}{i.movement && <span className="block text-xs">{i.movement.reference} · {date(i.movement.date)}</span>}
+            {!!i.draftReservations?.length && <span className="block text-xs text-amber-700">Draft at start · {i.draftReservations.join(', ')}</span>}</td></tr>
+          {!finalized && <tr><td colSpan={6} className="p-2"><ItemEditor key={`${i._id}-${i.updatedAt}`} item={i} auditId={id} onSaved={load} />
+            {i.scannedAt && <button type="button" className="mt-2 text-sm text-red-700" onClick={async () => {
+              if (!window.confirm('Remove this scan from the audit?')) return;
+              try { await api.post(`/stock-audits/${id}/items/${i._id}/undo-scan`); await load(); toast.success('Scan removed'); }
+              catch (e) { errorToast(e); }
+            }}>Undo scan</button>}</td></tr>}
+          </React.Fragment>)}</tbody></table></div>
+    </section>
+    {!!events.length && <section className={`${card} space-y-2`}><h2 className="text-lg font-semibold">Scan exceptions</h2>{events.map((e) => finalized ? <p key={e._id}>{e.code} · {e.reason} · {e.remarks}</p> : <EventEditor key={e._id} event={e} auditId={id} onSaved={load} />)}</section>}
+    <button className={outline} onClick={() => window.print()}>Print / Save PDF report</button>
+    <div id="stock-audit-print" style={{ display: 'none' }}><h1>Stock Audit {audit.auditNumber}</h1><p>{date(audit.auditDate)} · {audit.status} · {audit.conductorName}</p>
+      <p>Expected {summary.expected} · Verified {summary.verified} · Missing {summary.missing} · Unexpected {summary.unexpected}</p>
+      <p>Expected gross {grams(summary.expectedWeight.gross)} · Verified gross {grams(summary.verifiedWeight.gross)}</p>
+      <table style={{ width: '100%', borderCollapse: 'collapse' }}><thead><tr>{['ID', 'Tag', 'Gross', 'Stone', 'Net', 'Status', 'Remarks'].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+        <tbody>{items.map((i) => <tr key={i._id}><td>{i.productCode}</td><td>{i.factoryTagNumber}</td><td>{grams(i.gross)}</td><td>{grams(i.stone)}</td><td>{grams(i.net)}</td><td>{status(i)}</td><td>{i.resolution} {i.remarks}</td></tr>)}</tbody></table>
+      {events.map((e) => <p key={e._id}>{e.code} · {e.reason} · {e.remarks}</p>)}
+    </div>
+    {candidates && <CandidatePicker candidates={candidates} onSelect={(p) => scan(p.product)} onClose={() => { setCandidates(null); scanRef.current?.focus(); }} />}
+  </div>;
+}
