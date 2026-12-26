@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import api from '../utils/api';
+import { exportStockAuditPdf } from '../utils/stockAuditPdf';
 
 const categories = ['Earrings', 'Earrings (Without Tag)', 'Gents Ring', 'Gents Ring (Without Tag)', 'Ladies Ring', 'Ladies Ring (Without Tag)', 'Baby Rings', 'Baby Rings (Without Tag)', 'Couple Ring', 'God Ring', 'Bracelets', 'Chain', 'Baby Bangle', 'Pendant', 'Other'];
 const card = 'rounded-xl bg-white p-4 shadow-sm';
@@ -198,7 +199,6 @@ function StockAuditDetailView() {
   const discrepancies = items.filter((i) => ['Missing', 'Unexpected', 'Weight Mismatch', 'Moved During Audit'].includes(status(i)));
   const weightCards = (w) => [['Gross', grams(w.gross)], ['Plain gross', grams(w.plainGross)], ['Stone items gross', grams(w.stoneGross)], ['Stone', grams(w.stone)], ['Net', grams(w.net)]];
   return <div className="mx-auto max-w-6xl space-y-5">
-    <style>{`@media print { html, body, #root, #root * { overflow: visible !important; } body, #root, #root > div { height: auto !important; } body * { visibility: hidden !important; } #stock-audit-print, #stock-audit-print * { visibility: visible !important; } #stock-audit-print { display: block !important; position: absolute; top: 0; left: 0; width: 100%; } #stock-audit-print td, #stock-audit-print th { border-bottom: 1px solid #ccc; padding: 4px; } }`}</style>
     <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-sm text-gray-500">Stock Audit · {audit.status}</p><h1 className="text-2xl font-bold">{audit.auditNumber}</h1></div><Nav /></div>
     <section className={card}><p>{audit.auditType} {audit.category && `· ${audit.category}`} · {date(audit.auditDate)} · {audit.conductorName}</p>{audit.remarks && <p className="text-sm text-gray-600">{audit.remarks}</p>}</section>
     <Cards values={[[ 'Expected', summary.expected ], ['Verified', summary.verified], ['Remaining', summary.remaining], ['Unexpected', summary.unexpected], ['Missing', summary.missing], ['Moved during audit', summary.moved], ['Weight mismatches', summary.mismatches], ['Accuracy', `${summary.accuracy}%`]]} />
@@ -229,14 +229,9 @@ function StockAuditDetailView() {
       </div>)}</div>
     </details>}
     {!!events.length && <section className={`${card} space-y-2`}><h2 className="text-lg font-semibold">Scan exceptions</h2>{events.map((e) => finalized ? <p key={e._id}>{e.code} · {e.reason} · {e.remarks}</p> : <EventEditor key={e._id} event={e} auditId={id} onSaved={load} />)}</section>}
-    <button className={outline} onClick={() => window.print()}>Print / Save PDF report</button>
-    <div id="stock-audit-print" style={{ display: 'none' }}><h1>Stock Audit {audit.auditNumber}</h1><p>{date(audit.auditDate)} · {audit.status} · {audit.conductorName}</p>
-      <p>Expected {summary.expected} · Verified {summary.verified} · Missing {summary.missing} · Unexpected {summary.unexpected}</p>
-      <p>Expected gross {grams(summary.expectedWeight.gross)} · Verified gross {grams(summary.verifiedWeight.gross)}</p>
-      <table style={{ width: '100%', borderCollapse: 'collapse' }}><thead><tr>{['ID', 'Tag', 'Gross', 'Stone', 'Net', 'Status', 'Remarks'].map((h) => <th key={h}>{h}</th>)}</tr></thead>
-        <tbody>{items.map((i) => <tr key={i._id}><td>{i.productCode}</td><td>{i.factoryTagNumber}</td><td>{grams(i.gross)}</td><td>{grams(i.stone)}</td><td>{grams(i.net)}</td><td>{status(i)}</td><td>{i.resolution} {i.remarks}</td></tr>)}</tbody></table>
-      {events.map((e) => <p key={e._id}>{e.code} · {e.reason} · {e.remarks}</p>)}
-    </div>
+    <button className={outline} onClick={() => {
+      if (!exportStockAuditPdf({ audit, items, events, summary })) toast.error('Allow popups to print the stock audit report');
+    }}>Print / Save PDF report</button>
     {candidates && <CandidatePicker candidates={candidates} onSelect={(p) => scan(p.product)} onClose={() => { setCandidates(null); scanRef.current?.focus(); }} />}
   </div>;
 }
