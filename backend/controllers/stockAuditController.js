@@ -163,7 +163,7 @@ export const scanAudit = async (req, res) => {
       const audit = await lockAudit(req.params.id, session);
       const matches = await Product.find({ $or: [
         { productCode: code.toUpperCase() }, { factoryTagNumber: exactFactoryTag(code) },
-        { productCode: numberedInventoryIds(code) }, { barcode: code.toUpperCase() },
+        { productCode: numberedInventoryIds(code) },
       ] }).session(session).lean();
       const inStock = matches.filter((p) => p.status === 'In Stock');
       if (inStock.length > 1 && !req.body.productId) {

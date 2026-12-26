@@ -3,7 +3,7 @@ import {
   getAllProducts,
   getProductById,
   getProductByCode,
-  getProductByBarcode,
+  getProductByScannedCode,
   getInStockGrossWeightBuckets,
   createProduct,
   previewInventoryId,
@@ -16,7 +16,7 @@ import { authenticate } from '../middleware/auth.js';
 const router = express.Router();
 
 router.get('/', authenticate, getAllProducts);
-router.get('/search', authenticate, getProductByBarcode);
+router.get('/search', authenticate, getProductByScannedCode);
 router.get('/weight-buckets', authenticate, getInStockGrossWeightBuckets);
 router.get('/inventory-id-preview', authenticate, previewInventoryId);
 router.get('/tag/:tag', authenticate, findProductsByTag);

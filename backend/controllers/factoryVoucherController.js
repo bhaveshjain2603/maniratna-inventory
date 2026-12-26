@@ -48,7 +48,7 @@ export const createFactory = async (req, res) => {
 export const lookupFactoryProduct = async (req, res) => {
   try {
     const productCode = String(req.params.code || '').trim().toUpperCase();
-    const matches = await Product.find({ $or: [{ productCode }, { productCode: numberedInventoryIds(req.params.code.trim()) }, { factoryTagNumber: exactFactoryTag(req.params.code.trim()) }, { barcode: productCode }] }).sort({ createdAt: 1 });
+    const matches = await Product.find({ $or: [{ productCode }, { productCode: numberedInventoryIds(req.params.code.trim()) }, { factoryTagNumber: exactFactoryTag(req.params.code.trim()) }] }).sort({ createdAt: 1 });
     if (matches.length > 1) {
       const products = [];
       for (const match of matches) {

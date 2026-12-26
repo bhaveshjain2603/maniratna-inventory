@@ -24,7 +24,6 @@ export const getAllProducts = async (req, res) => {
       query.$or = [
         { productCode: { $regex: search, $options: 'i' } },
         { factoryTagNumber: { $regex: search, $options: 'i' } },
-        { barcode: { $regex: search, $options: 'i' } },
         { qrCode: { $regex: search, $options: 'i' } },
       ];
     }
@@ -89,12 +88,15 @@ export const getProductByCode = async (req, res) => {
   }
 };
 
-export const getProductByBarcode = async (req, res) => {
+export const getProductByScannedCode = async (req, res) => {
   try {
-    const { barcode } = req.query;
-    const product = await Product.findOne({
-      $or: [{ barcode }, { qrCode: barcode }],
+    const code = String(req.query.code || '').trim();
+    if (!code) return res.status(400).json({ message: 'Enter a product code' });
+    const matches = await Product.find({
+      $or: [{ productCode: code.toUpperCase() }, { factoryTagNumber: exactFactoryTag(code) }, { productCode: numberedInventoryIds(code) }],
     }).populate('createdBy', 'name');
+    if (matches.length > 1) return res.status(409).json({ message: 'Multiple products match. Enter the unique inventory ID.' });
+    const product = matches[0];
 
     if (!product) {
       return res.status(404).json({ message: 'Product not found' });
@@ -109,7 +111,7 @@ export const getProductByBarcode = async (req, res) => {
 export const findProductsByTag = async (req, res) => {
   try {
     const tag = String(req.params.tag).trim();
-    const products = await Product.find({ $or: [{ factoryTagNumber: exactFactoryTag(tag) }, { productCode: tag.toUpperCase() }, { productCode: numberedInventoryIds(tag) }, { barcode: tag.toUpperCase() }] }).sort({ productCode: 1 });
+    const products = await Product.find({ $or: [{ factoryTagNumber: exactFactoryTag(tag) }, { productCode: tag.toUpperCase() }, { productCode: numberedInventoryIds(tag) }] }).sort({ productCode: 1 });
     res.json({ products });
   } catch (error) { res.status(500).json({ message: 'Unable to search factory tag' }); }
 };
@@ -133,7 +135,7 @@ export const previewInventoryId = async (req, res) => {
 
 export const createProduct = async (req, res) => {
   try {
-    const { productCode, barcode, category, weight, duplicateConfirmed } = req.body;
+    const { productCode, category, weight, duplicateConfirmed } = req.body;
 
     if (!productCode || !category || !weight?.gross) {
       return res.status(400).json({ message: 'Missing required fields' });
@@ -147,7 +149,6 @@ export const createProduct = async (req, res) => {
     const product = new Product({
       productCode: tag,
       factoryTagNumber: String(productCode).trim(),
-      barcode: String(barcode || '').trim().toUpperCase(),
       category,
       weight: {
         gross: weight.gross,
@@ -201,7 +202,7 @@ export const createProduct = async (req, res) => {
 
 export const updateProduct = async (req, res) => {
   try {
-    const { weight, productCode, factoryTagNumber, ...updates } = req.body;
+    const { weight, productCode, factoryTagNumber, barcode, ...updates } = req.body;
 
     const product = await Product.findById(req.params.id);
     if (!product) {

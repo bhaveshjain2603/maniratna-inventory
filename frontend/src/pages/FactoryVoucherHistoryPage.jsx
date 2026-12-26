@@ -4,6 +4,7 @@ import toast from "react-hot-toast";
 import { Add, PictureAsPdf, Visibility } from "@mui/icons-material";
 import api from "../utils/api";
 import { exportFactoryVoucherPdf } from "../utils/factoryVoucherPdf";
+import { grossWeightByItemType } from "../utils/voucherItems";
 
 const weight = (value) => `${Number(value || 0).toFixed(3)} g`;
 
@@ -119,7 +120,43 @@ const FactoryVoucherHistoryPage = () => {
         </select>
       </section>
       <section className="overflow-hidden rounded-xl bg-white shadow-sm">
-        <div className="overflow-x-auto">
+        <div className="divide-y md:hidden">
+          {loading ? <p className="p-8 text-center">Loading factory vouchers…</p> :
+            !data.vouchers.length ? <p className="p-8 text-center text-gray-500">No factory vouchers found</p> :
+            data.vouchers.map((voucher) => {
+              const breakdown = grossWeightByItemType(voucher.items);
+              const totals = voucher.totals || {};
+              return <article key={voucher._id} className="p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div><p className="font-semibold text-amber-800">{voucher.factoryVoucherNumber}</p>
+                    <p className="mt-1 text-xs text-gray-500">{new Date(voucher.voucherDate).toLocaleDateString("en-IN")}</p></div>
+                  <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${voucher.status === "Draft" ? "bg-amber-100 text-amber-800" : "bg-green-100 text-green-800"}`}>{voucher.status}</span>
+                </div>
+                <p className="mt-3 text-lg font-medium text-gray-800">{voucher.factorySnapshot?.name || "Factory not specified"}</p>
+                <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg bg-gray-50 p-3 text-sm">
+                  {[
+                    ["Products", totals.totalProducts ?? 0],
+                    ["Gross weight", weight(totals.totalGrossWeight)],
+                    ["Total Gross Weight (Plain Items)", weight(breakdown.plain)],
+                    ["Total Gross Weight (Stone Items)", weight(breakdown.stone)],
+                    ["Net weight", weight(totals.totalNetWeight)],
+                    ["Fine weight", weight(totals.totalFineWeight)],
+                    ["Stone less", voucher.stoneLess !== false ? "On" : "Off"],
+                    ...(voucher.stoneLess !== false ? [["Stone amount", `₹${Number(totals.totalStoneAmount || 0).toFixed(2)}`]] : []),
+                  ].map(([label, value]) => <div key={label}><dt className="text-xs text-gray-500">{label}</dt><dd className="font-medium">{value}</dd></div>)}
+                </dl>
+                <div className="mt-3 flex gap-2">
+                  <Link to={voucher.status === "Draft" ? `/factory/${voucher._id}/edit` : `/factory/${voucher._id}`} className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium">
+                    <Visibility fontSize="small" />{voucher.status === "Draft" ? "Edit draft" : "View voucher"}
+                  </Link>
+                  {voucher.status === "Finalized" && <button type="button" onClick={() => !exportFactoryVoucherPdf(voucher) && toast.error("Allow pop-ups to print the voucher")} className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium">
+                    <PictureAsPdf fontSize="small" />View PDF
+                  </button>}
+                </div>
+              </article>;
+            })}
+        </div>
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[850px]">
             <thead className="bg-matte-black text-left text-xs text-white">
               <tr>

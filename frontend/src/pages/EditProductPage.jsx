@@ -8,7 +8,6 @@ const EditProductPage = () => {
   const { id } = useParams();
   const [formData, setFormData] = useState({
     productCode: '',
-    barcode: '',
     category: '',
     status: 'In Stock',
     reason: 'In Stock',
@@ -225,22 +224,6 @@ const EditProductPage = () => {
             </select>
           </div>
 
-          <div className="sm:col-span-2">
-            <label className="block text-xs md:text-sm font-medium text-gray-700 mb-1 md:mb-2">
-              Tag Barcode (optional)
-            </label>
-            <input
-              type="text"
-              name="barcode"
-              value={formData.barcode || ''}
-              onChange={handleChange}
-              placeholder="Scan or enter the barcode printed on the tag"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-xs focus:border-transparent focus:ring-2 focus:ring-gold md:px-4 md:text-sm"
-            />
-            <p className="mt-1 text-xs text-gray-500">
-              Use this when the barcode value differs from the printed Product Code.
-            </p>
-          </div>
         </div>
 
         {/* Weight Information */}

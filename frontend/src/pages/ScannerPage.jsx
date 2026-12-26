@@ -29,7 +29,7 @@ const ScannerPage = () => {
       try {
         setLoading(true);
         const response = await api.get('/products/search', {
-          params: { barcode: code },
+          params: { code },
         });
         setProduct(response.data.product);
         setMessage('Product found!');

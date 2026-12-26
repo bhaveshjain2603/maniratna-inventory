@@ -259,7 +259,7 @@ const ProductsPage = () => {
       <div className="bg-white rounded-lg shadow p-3 md:p-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2 md:gap-4">
         <input
           type="text"
-          placeholder="Search code, barcode..."
+          placeholder="Search product code or factory tag..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); findTag(); } }}

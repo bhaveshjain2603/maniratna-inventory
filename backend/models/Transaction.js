@@ -18,8 +18,6 @@ const transactionSchema = new mongoose.Schema(
       type: String,
     },
 
-    barcode: String,
-
     statusType: {
       type: String,
       enum: ['In Stock', 'Sold', 'Returned', 'Edit'],

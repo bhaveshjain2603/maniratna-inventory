@@ -10,6 +10,7 @@ import stockOutRoutes from './routes/stockOutRoutes.js';
 import voucherRoutes from './routes/vouchers.js';
 import factoryVoucherRoutes from './routes/factoryVouchers.js';
 import stockAuditRoutes from './routes/stockAudits.js';
+import { removeTagBarcodeFields } from './utils/removeTagBarcodeFields.js';
 
 dotenv.config();
 
@@ -25,7 +26,10 @@ mongoose.connect(process.env.MONGODB_URI, {
   useNewUrlParser: true,
   useUnifiedTopology: true,
 })
-.then(() => console.log('MongoDB connected'))
+.then(async () => {
+  await removeTagBarcodeFields();
+  console.log('MongoDB connected');
+})
 .catch(err => console.log('MongoDB connection error:', err));
 
 // Routes
