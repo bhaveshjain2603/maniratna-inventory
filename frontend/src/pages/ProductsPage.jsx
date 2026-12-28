@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import {
-  Add as AddIcon,
   Edit as EditIcon,
   Delete as DeleteIcon,
 } from "@mui/icons-material";
@@ -247,12 +246,6 @@ const ProductsPage = () => {
         <h1 className="text-xl md:text-2xl lg:text-3xl font-bold text-matte-black">
           📦 Products
         </h1>
-        <Link
-          to="/products/add"
-          className="flex items-center space-x-1 md:space-x-2 bg-gold text-matte-black px-3 md:px-4 py-2 rounded-lg hover:bg-yellow-600 transition text-sm md:text-base"
-        >
-          <AddIcon className="text-sm md:text-base" /> <span>Add</span>
-        </Link>
       </div>
 
       {/* Filters */}

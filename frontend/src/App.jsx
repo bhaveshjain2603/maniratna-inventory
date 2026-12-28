@@ -17,7 +17,6 @@ import VerifyOTPPage from "./pages/VerifyOTPPage";
 import Setup2FAPage from "./pages/Setup2FAPage";
 import DashboardPage from "./pages/DashboardPage";
 import ProductsPage from "./pages/ProductsPage";
-import AddProductPage from "./pages/AddProductPage";
 import EditProductPage from "./pages/EditProductPage";
 import StockOutPage from "./pages/StockOutPage";
 import ScannerPage from "./pages/ScannerPage";
@@ -73,7 +72,7 @@ function App() {
           >
             <Route index element={<DashboardPage />} />
             <Route path="products" element={<ProductsPage />} />
-            <Route path="products/add" element={<AddProductPage />} />
+            <Route path="products/add" element={<Navigate to="/products" replace />} />
             <Route path="products/:id/edit" element={<EditProductPage />} />
             <Route path="products/:id/stock-out" element={<StockOutPage />} />
             <Route path="scanner" element={<ScannerPage />} />
