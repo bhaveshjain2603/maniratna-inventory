@@ -82,7 +82,11 @@ function App() {
             <Route path="vouchers/new" element={<VoucherCreatePage />} />
             <Route path="vouchers/:id/edit" element={<VoucherCreatePage />} />
             <Route path="vouchers/:id" element={<VoucherDetailPage />} />
-            <Route path="factory" element={<FactoryVoucherHistoryPage />} />
+            <Route path="factory" element={<Navigate to="/factory/returns" replace />} />
+            <Route path="factory/returns" element={<FactoryVoucherHistoryPage />} />
+            <Route path="factory/returns/new" element={<FactoryVoucherCreatePage />} />
+            <Route path="factory/returns/:id/edit" element={<FactoryVoucherCreatePage />} />
+            <Route path="factory/returns/:id" element={<FactoryVoucherDetailPage />} />
             <Route path="factory/purchases" element={<FactoryPurchaseHistoryPage />} />
             <Route path="factory/purchases/new" element={<FactoryPurchaseCreatePage />} />
             <Route path="factory/purchases/:id/edit" element={<FactoryPurchaseCreatePage />} />

@@ -13,6 +13,9 @@ import {
   Security as SecurityIcon,
   ConfirmationNumber as VoucherIcon,
   Factory as FactoryIcon,
+  ExpandMore as ExpandMoreIcon,
+  ShoppingBag as PurchaseIcon,
+  AssignmentReturn as ReturnIcon,
   FactCheck as AuditIcon,
 } from '@mui/icons-material';
 
@@ -20,6 +23,7 @@ const Layout = () => {
   const { pathname } = useLocation();
   const [isMobile, setIsMobile] = useState(window.innerWidth < 1024);
   const [sidebarOpen, setSidebarOpen] = useState(window.innerWidth >= 1024);
+  const [factoryExpanded, setFactoryExpanded] = useState(pathname.startsWith('/factory'));
   const { logout, user } = useAuth();
   const navigate = useNavigate();
   const contentRef = useRef(null);
@@ -41,6 +45,7 @@ const Layout = () => {
   useEffect(() => {
     if (contentRef.current) contentRef.current.scrollTop = 0;
     if (navRef.current) navRef.current.scrollTop = 0;
+    setFactoryExpanded(pathname.startsWith('/factory'));
   }, [pathname]);
 
   const handleLogout = () => {
@@ -97,7 +102,32 @@ const Layout = () => {
 
         <nav ref={navRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           <div className="space-y-1 p-2 md:space-y-2 md:p-4">
-            {navItems.map((item) => (
+            {navItems.map((item) => item.path === '/factory' ? (
+              <div key={item.path}>
+                <button
+                  type="button"
+                  aria-expanded={factoryExpanded}
+                  aria-controls="factory-navigation"
+                  onClick={() => setFactoryExpanded((expanded) => !expanded)}
+                  className={`flex w-full items-center gap-3 rounded-lg p-2 text-left text-xs transition hover:bg-gray-700 md:gap-4 md:p-3 md:text-sm ${pathname.startsWith('/factory') ? 'bg-gray-700' : ''}`}
+                >
+                  <span className="shrink-0 text-gold text-sm md:text-lg">{item.icon}</span>
+                  {sidebarOpen && <><span className="flex-1">Factory</span>
+                    <ExpandMoreIcon className={`transition-transform ${factoryExpanded ? 'rotate-180' : ''}`} fontSize="small" /></>}
+                </button>
+                {factoryExpanded && sidebarOpen && <div id="factory-navigation" className="ml-5 mt-1 space-y-1 border-l border-gray-600 pl-3">
+                  {[
+                    { label: 'Purchase Voucher', path: '/factory/purchases', icon: <PurchaseIcon fontSize="small" />, active: pathname.startsWith('/factory/purchases') },
+                    { label: 'Return Voucher', path: '/factory/returns', icon: <ReturnIcon fontSize="small" />, active: pathname.startsWith('/factory') && !pathname.startsWith('/factory/purchases') },
+                  ].map((entry) => <Link key={entry.path} to={entry.path}
+                    aria-current={entry.active ? 'page' : undefined}
+                    onClick={() => isMobile && setSidebarOpen(false)}
+                    className={`flex items-center gap-2 rounded-lg px-2 py-2 text-xs transition hover:bg-gray-700 md:text-sm ${entry.active ? 'bg-gray-700 text-gold' : ''}`}>
+                    <span className="shrink-0 text-gold">{entry.icon}</span><span>{entry.label}</span>
+                  </Link>)}
+                </div>}
+              </div>
+            ) : (
               <Link
                 key={item.path}
                 to={item.path}

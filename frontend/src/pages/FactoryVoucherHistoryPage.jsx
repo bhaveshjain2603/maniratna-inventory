@@ -51,17 +51,13 @@ const FactoryVoucherHistoryPage = () => {
             Factory return voucher history
           </h1>
         </div>
-        <div className="flex flex-wrap gap-2">
-        <Link to="/factory/purchases" className="rounded-lg border px-4 py-2.5 font-semibold">Purchase history</Link>
-        <Link to="/factory/purchases/new" className="rounded-lg border border-gold px-4 py-2.5 font-semibold">Purchase voucher</Link>
         <Link
-          to="/factory/new"
+          to="/factory/returns/new"
           className="rounded-lg bg-matte-black px-4 py-2.5 font-semibold text-white"
         >
           <Add className="mr-1" />
           Create return voucher
         </Link>
-        </div>
       </header>
       {stats && (
         <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
@@ -82,15 +78,15 @@ const FactoryVoucherHistoryPage = () => {
       )}
       {stats?.recentVouchers?.length > 0 && (
         <section className="rounded-xl bg-white p-4 shadow-sm">
-          <h2 className="mb-3 font-semibold">Recent factory vouchers</h2>
+          <h2 className="mb-3 font-semibold">Recent return vouchers</h2>
           <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
             {stats.recentVouchers.map((voucher) => (
               <Link
                 key={voucher._id}
                 to={
                   voucher.status === "Draft"
-                    ? `/factory/${voucher._id}/edit`
-                    : `/factory/${voucher._id}`
+                    ? `/factory/returns/${voucher._id}/edit`
+                    : `/factory/returns/${voucher._id}`
                 }
                 className="rounded-lg border p-3 hover:bg-gray-50"
               >
@@ -126,7 +122,7 @@ const FactoryVoucherHistoryPage = () => {
       <section className="overflow-hidden rounded-xl bg-white shadow-sm">
         <div className="divide-y xl:hidden">
           {loading ? <p className="p-8 text-center">Loading factory vouchers…</p> :
-            !data.vouchers.length ? <p className="p-8 text-center text-gray-500">No factory vouchers found</p> :
+            !data.vouchers.length ? <p className="p-8 text-center text-gray-500">No return vouchers found</p> :
             data.vouchers.map((voucher) => {
               const breakdown = grossWeightByItemType(voucher.items);
               const totals = voucher.totals || {};
@@ -150,7 +146,7 @@ const FactoryVoucherHistoryPage = () => {
                   ].map(([label, value]) => <div key={label}><dt className="text-xs text-gray-500">{label}</dt><dd className="font-medium">{value}</dd></div>)}
                 </dl>
                 <div className="mt-3 flex gap-2">
-                  <Link to={voucher.status === "Draft" ? `/factory/${voucher._id}/edit` : `/factory/${voucher._id}`} className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium">
+                  <Link to={voucher.status === "Draft" ? `/factory/returns/${voucher._id}/edit` : `/factory/returns/${voucher._id}`} className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium">
                     <Visibility fontSize="small" />{voucher.status === "Draft" ? "Edit draft" : "View voucher"}
                   </Link>
                   {voucher.status === "Finalized" && <button type="button" onClick={() => !exportFactoryVoucherPdf(voucher) && toast.error("Allow pop-ups to print the voucher")} className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium">
@@ -192,7 +188,7 @@ const FactoryVoucherHistoryPage = () => {
               ) : !data.vouchers.length ? (
                 <tr>
                   <td colSpan={10} className="p-10 text-center text-gray-500">
-                    No factory vouchers found
+                    No return vouchers found
                   </td>
                 </tr>
               ) : (
@@ -243,8 +239,8 @@ const FactoryVoucherHistoryPage = () => {
                           }
                           to={
                             voucher.status === "Draft"
-                              ? `/factory/${voucher._id}/edit`
-                              : `/factory/${voucher._id}`
+                              ? `/factory/returns/${voucher._id}/edit`
+                              : `/factory/returns/${voucher._id}`
                           }
                           className="rounded p-2 hover:bg-gray-100"
                         >

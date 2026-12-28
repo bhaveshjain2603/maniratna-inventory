@@ -43,7 +43,7 @@ const FactoryVoucherCreatePage = () => {
       const voucher = data.voucher;
       if (voucher.status !== 'Draft') {
         toast.error('Only draft factory vouchers can be edited');
-        navigate(`/factory/${id}`, { replace: true });
+        navigate(`/factory/returns/${id}`, { replace: true });
         return;
       }
       if (!active) return;
@@ -65,7 +65,7 @@ const FactoryVoucherCreatePage = () => {
       })));
     }).catch((error) => {
       toast.error(error.response?.data?.message || 'Unable to load factory voucher draft');
-      navigate('/factory', { replace: true });
+      navigate('/factory/returns', { replace: true });
     }).finally(() => active && setLoading(false));
     return () => { active = false; };
   }, [id, navigate]);
@@ -149,8 +149,8 @@ const FactoryVoucherCreatePage = () => {
         ? await api.put(`/factory-vouchers/${id}/draft`, payload())
         : await api.post('/factory-vouchers/drafts', payload());
       const saved = response.data.voucher;
-      toast.success('Factory voucher saved as draft');
-      if (!id) navigate(`/factory/${saved._id}/edit`, { replace: true });
+      toast.success('Return voucher saved as draft');
+      if (!id) navigate(`/factory/returns/${saved._id}/edit`, { replace: true });
       else setVoucherNumber(saved.factoryVoucherNumber);
     } catch (error) {
       toast.error(error.response?.data?.message || 'Unable to save draft');
@@ -176,8 +176,8 @@ const FactoryVoucherCreatePage = () => {
         await api.put(`/factory-vouchers/${draftId}/draft`, payload());
       }
       const response = await api.post(`/factory-vouchers/${draftId}/finalize`);
-      toast.success('Factory voucher finalized; products marked returned');
-      navigate(`/factory/${response.data.voucher._id}`, { replace: true });
+      toast.success('Return voucher finalized; products marked returned');
+      navigate(`/factory/returns/${response.data.voucher._id}`, { replace: true });
     } catch (error) {
       toast.error(error.response?.data?.message || 'Unable to finalize factory voucher');
     } finally {
@@ -191,7 +191,7 @@ const FactoryVoucherCreatePage = () => {
     try {
       await api.delete(`/factory-vouchers/${id}/draft`);
       toast.success('Draft deleted');
-      navigate('/factory');
+      navigate('/factory/returns');
     } catch (error) {
       toast.error(error.response?.data?.message || 'Unable to delete draft');
     }
@@ -202,10 +202,10 @@ const FactoryVoucherCreatePage = () => {
   return (
     <div className="mx-auto max-w-6xl space-y-5">
       <header className="flex items-center gap-3">
-        <Link to="/factory" className="rounded-lg p-2 hover:bg-gray-100"><ArrowBack /></Link>
+        <Link to="/factory/returns" className="rounded-lg p-2 hover:bg-gray-100"><ArrowBack /></Link>
         <div>
           <p className="text-sm text-gray-500">Factory / Draft</p>
-          <h1 className="text-2xl font-bold text-matte-black">{id ? 'Edit factory voucher draft' : 'Create factory voucher'}</h1>
+          <h1 className="text-2xl font-bold text-matte-black">{id ? 'Edit return voucher draft' : 'Create return voucher'}</h1>
         </div>
       </header>
 
@@ -249,9 +249,9 @@ const FactoryVoucherCreatePage = () => {
 
       <section className="grid grid-cols-2 md:grid-cols-4 gap-3">{[['Products', totals.products], ['Gross weight', `${totals.gross.toFixed(3)} g`], ['Total Gross Weight (Plain Items)', `${totals.plainGross.toFixed(3)} g`], ['Total Gross Weight (Stone Items)', `${totals.stoneGross.toFixed(3)} g`], ...(stoneLess ? [['Stone weight', `${totals.stone.toFixed(3)} g`]] : []), ['Net weight', `${totals.net.toFixed(3)} g`], ['Fine weight', `${totals.fine.toFixed(3)} g`], ['Total Fine Weight (Plain Items)', `${totals.plainFine.toFixed(3)} g`], ['Total Fine Weight (Stone Items)', `${totals.stoneFine.toFixed(3)} g`], ...(stoneLess ? [['Stone amount', `₹${totals.amount.toFixed(2)}`]] : [])].map(([label, value]) => <div key={label} className="rounded-xl bg-white p-4 shadow-sm"><p className="text-xs text-gray-500">{label}</p><p className="mt-1 font-bold text-matte-black">{value}</p></div>)}</section>
 
-      <div className="flex flex-wrap justify-end gap-3"><button type="button" onClick={() => navigate('/factory')} className="rounded-lg border px-5 py-2.5">Back</button>{id && <button type="button" onClick={deleteDraft} className="rounded-lg border border-red-300 px-5 py-2.5 text-red-700">Delete draft</button>}<button type="button" onClick={saveDraft} disabled={busy} className="rounded-lg border border-matte-black px-5 py-2.5 font-semibold">{busy ? 'Saving…' : 'Save as draft'}</button><button type="button" onClick={() => setConfirmFinalize(true)} disabled={busy || !items.length} className="rounded-lg bg-matte-black px-5 py-2.5 font-semibold text-white">Finalize Voucher</button></div>
+      <div className="flex flex-wrap justify-end gap-3"><button type="button" onClick={() => navigate('/factory/returns')} className="rounded-lg border px-5 py-2.5">Back</button>{id && <button type="button" onClick={deleteDraft} className="rounded-lg border border-red-300 px-5 py-2.5 text-red-700">Delete draft</button>}<button type="button" onClick={saveDraft} disabled={busy} className="rounded-lg border border-matte-black px-5 py-2.5 font-semibold">{busy ? 'Saving…' : 'Save as draft'}</button><button type="button" onClick={() => setConfirmFinalize(true)} disabled={busy || !items.length} className="rounded-lg bg-matte-black px-5 py-2.5 font-semibold text-white">Finalize Voucher</button></div>
 
-      {confirmFinalize && <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4"><section role="dialog" aria-modal="true" className="w-full max-w-lg space-y-4 rounded-xl bg-white p-6"><h2 className="text-xl font-bold">Confirm factory voucher finalization</h2><dl className="grid grid-cols-2 gap-3 text-sm"><div><dt className="text-gray-500">Voucher number</dt><dd className="font-semibold">{voucherNumber || 'Generated on save'}</dd></div><div><dt className="text-gray-500">Date</dt><dd>{new Date(`${voucherDate}T00:00:00`).toLocaleDateString('en-IN')}</dd></div><div><dt className="text-gray-500">Factory</dt><dd>{factory?.name || 'Not selected'}</dd></div><div><dt className="text-gray-500">Products</dt><dd>{totals.products}</dd></div><div><dt className="text-gray-500">Total Gross Weight</dt><dd>{totals.gross.toFixed(3)} g</dd></div><div><dt className="text-gray-500">Total Stone Weight</dt><dd>{totals.stone.toFixed(3)} g</dd></div><div><dt className="text-gray-500">Total Net Weight</dt><dd>{totals.net == null ? '—' : `${totals.net.toFixed(3)} g`}</dd></div></dl><p className="text-sm text-gray-700">Are you sure you want to finalize this Factory Voucher? All products included in this voucher will be marked as RETURNED in your inventory.</p><div className="flex justify-end gap-2"><button type="button" onClick={() => setConfirmFinalize(false)} className="rounded-lg border px-4 py-2">Cancel</button><button type="button" onClick={finalize} disabled={busy} className="rounded-lg bg-matte-black px-4 py-2 text-white">{busy ? 'Finalizing…' : 'Confirm Finalization'}</button></div></section></div>}
+      {confirmFinalize && <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4"><section role="dialog" aria-modal="true" className="w-full max-w-lg space-y-4 rounded-xl bg-white p-6"><h2 className="text-xl font-bold">Confirm return voucher finalization</h2><dl className="grid grid-cols-2 gap-3 text-sm"><div><dt className="text-gray-500">Voucher number</dt><dd className="font-semibold">{voucherNumber || 'Generated on save'}</dd></div><div><dt className="text-gray-500">Date</dt><dd>{new Date(`${voucherDate}T00:00:00`).toLocaleDateString('en-IN')}</dd></div><div><dt className="text-gray-500">Factory</dt><dd>{factory?.name || 'Not selected'}</dd></div><div><dt className="text-gray-500">Products</dt><dd>{totals.products}</dd></div><div><dt className="text-gray-500">Total Gross Weight</dt><dd>{totals.gross.toFixed(3)} g</dd></div><div><dt className="text-gray-500">Total Stone Weight</dt><dd>{totals.stone.toFixed(3)} g</dd></div><div><dt className="text-gray-500">Total Net Weight</dt><dd>{totals.net == null ? '—' : `${totals.net.toFixed(3)} g`}</dd></div></dl><p className="text-sm text-gray-700">Are you sure you want to finalize this Return Voucher? All products included in this voucher will be marked as RETURNED in your inventory.</p><div className="flex justify-end gap-2"><button type="button" onClick={() => setConfirmFinalize(false)} className="rounded-lg border px-4 py-2">Cancel</button><button type="button" onClick={finalize} disabled={busy} className="rounded-lg bg-matte-black px-4 py-2 text-white">{busy ? 'Finalizing…' : 'Confirm Finalization'}</button></div></section></div>}
     </div>
   );
 };

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Add, ArrowBack, PictureAsPdf, Visibility } from '@mui/icons-material';
+import { Add, PictureAsPdf, Visibility } from '@mui/icons-material';
 import toast from 'react-hot-toast';
 import api from '../utils/api';
 import { exportFactoryVoucherPdf } from '../utils/factoryVoucherPdf';
@@ -20,10 +20,8 @@ export default function FactoryPurchaseHistoryPage() {
   }, [page]);
   return <div className="space-y-5">
     <header className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex items-center gap-3"><Link to="/factory" className="rounded-lg p-2"><ArrowBack /></Link>
-        <div><p className="text-sm text-gray-500">Factory</p><h1 className="text-2xl font-bold md:text-3xl">Purchase voucher history</h1></div></div>
-      <div className="flex flex-wrap gap-2"><Link to="/factory" className="rounded-lg border px-4 py-2">Return vouchers</Link>
-        <Link to="/factory/purchases/new" className="rounded-lg bg-matte-black px-4 py-2.5 font-semibold text-white"><Add className="mr-1" />Create purchase voucher</Link></div>
+      <div><p className="text-sm text-gray-500">Factory</p><h1 className="text-2xl font-bold md:text-3xl">Purchase voucher history</h1></div>
+      <Link to="/factory/purchases/new" className="rounded-lg bg-matte-black px-4 py-2.5 font-semibold text-white"><Add className="mr-1" />Create purchase voucher</Link>
     </header>
     <section className="overflow-hidden rounded-xl bg-white shadow-sm">
       {loading ? <p className="p-8 text-center">Loading purchases…</p> : !data.vouchers.length ? <p className="p-8 text-center text-gray-500">No purchase vouchers found</p> : <>

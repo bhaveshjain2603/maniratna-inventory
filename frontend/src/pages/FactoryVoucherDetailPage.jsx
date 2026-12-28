@@ -8,7 +8,7 @@ import { fineWeightByItemType } from '../utils/voucherItems';
 
 const FactoryVoucherDetailPage = ({ purchase = false }) => {
   const { id } = useParams();
-  const base = purchase ? '/factory/purchases' : '/factory';
+  const base = purchase ? '/factory/purchases' : '/factory/returns';
   const endpoint = purchase ? '/factory-purchases' : '/factory-vouchers';
   const [voucher, setVoucher] = useState(null);
   const [loading, setLoading] = useState(true);
