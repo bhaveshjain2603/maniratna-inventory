@@ -15,7 +15,9 @@ const ProductsPage = () => {
   const findTag = async () => {
     if (!search.trim()) return;
     try {
-      const { data } = await api.get(`/products/tag/${encodeURIComponent(search.trim())}`);
+      const { data } = await api.get(`/products/tag/${encodeURIComponent(search.trim())}`, {
+        params: { factoryTagOnly: true },
+      });
       if (data.products.length === 1) navigate(`/products/${data.products[0]._id}/edit`);
       else setTagMatches(data.products);
     } catch (error) { setTagMatches([]); }

@@ -123,7 +123,10 @@ export const getProductByScannedCode = async (req, res) => {
 export const findProductsByTag = async (req, res) => {
   try {
     const tag = String(req.params.tag).trim();
-    const products = await Product.find({ $or: [{ factoryTagNumber: exactFactoryTag(tag) }, { productCode: tag.toUpperCase() }, { productCode: numberedInventoryIds(tag) }] }).sort({ productCode: 1 });
+    const query = req.query.factoryTagOnly === 'true'
+      ? { factoryTagNumber: exactFactoryTag(tag) }
+      : { $or: [{ factoryTagNumber: exactFactoryTag(tag) }, { productCode: tag.toUpperCase() }, { productCode: numberedInventoryIds(tag) }] };
+    const products = await Product.find(query).sort({ productCode: 1 });
     res.json({ products });
   } catch (error) { res.status(500).json({ message: 'Unable to search factory tag' }); }
 };
