@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Edit as EditIcon,
@@ -11,6 +11,7 @@ const ProductsPage = () => {
   const navigate = useNavigate();
   const [products, setProducts] = useState([]);
   const [search, setSearch] = useState("");
+  const searchInputRef = useRef(null);
   const [tagMatches, setTagMatches] = useState(null);
   const findTag = async (input) => {
     const tag = input.replace(/[\u0000-\u001f\u007f]/g, '').trim();
@@ -140,7 +141,11 @@ const ProductsPage = () => {
               ].map(([label, value]) => <div key={label}><dt className="text-gray-500">{label}</dt><dd className="font-semibold">{value}</dd></div>)}
             </dl>
           </section>)}</div>
-          <button type="button" onClick={() => setTagMatches(null)} className="rounded border px-3 py-2">Close</button>
+          <button type="button" onClick={() => {
+            setTagMatches(null);
+            setSearch("");
+            searchInputRef.current?.focus();
+          }} className="rounded border px-3 py-2">Close</button>
         </section>
       </div>}
       {showDeleteModal && selectedProduct && (
@@ -261,6 +266,7 @@ const ProductsPage = () => {
       {/* Filters */}
       <div className="bg-white rounded-lg shadow p-3 md:p-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2 md:gap-4">
         <input
+          ref={searchInputRef}
           type="text"
           placeholder="Search product code or factory tag..."
           value={search}
