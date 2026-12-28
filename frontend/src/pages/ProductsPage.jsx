@@ -12,14 +12,14 @@ const ProductsPage = () => {
   const [products, setProducts] = useState([]);
   const [search, setSearch] = useState("");
   const [tagMatches, setTagMatches] = useState(null);
-  const findTag = async () => {
-    if (!search.trim()) return;
+  const findTag = async (input) => {
+    const tag = input.replace(/[\u0000-\u001f\u007f]/g, '').trim();
+    if (!tag) return;
     try {
-      const { data } = await api.get(`/products/tag/${encodeURIComponent(search.trim())}`, {
+      const { data } = await api.get(`/products/tag/${encodeURIComponent(tag)}`, {
         params: { factoryTagOnly: true },
       });
-      if (data.products.length === 1) navigate(`/products/${data.products[0]._id}/edit`);
-      else setTagMatches(data.products);
+      setTagMatches(data.products);
     } catch (error) { setTagMatches([]); }
   };
   const [category, setCategory] = useState("");
@@ -124,14 +124,22 @@ const ProductsPage = () => {
     <div className="space-y-4 md:space-y-6">
       {tagMatches && <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
         <section role="dialog" aria-modal="true" className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-5">
-          <h2 className="text-lg font-bold">Matching inventory items</h2>
+          <h2 className="text-lg font-bold">Scanned product details</h2>
           {!tagMatches.length && <p className="my-3 text-sm">No exact tag match found.</p>}
-          <div className="my-3 space-y-2">{tagMatches.map((product) => <button key={product._id} type="button"
-            onClick={() => navigate(`/products/${product._id}/edit`)} className="block w-full rounded-lg border p-3 text-left">
-            <span className="font-semibold">{product.productCode} · {product.category}</span>
-            <span className="block text-sm">Tag {product.factoryTagNumber || product.productCode} · Gross {formatWeight(product.weight?.gross)} g · Stone {formatWeight(product.weight?.stone)} g · Net {formatWeight(product.weight?.net)} g</span>
-            <span className="text-xs text-gray-500">{product.status}</span>
-          </button>)}</div>
+          <div className="my-3 space-y-3">{tagMatches.map((product) => <section key={product._id} className="rounded-lg border p-4">
+            <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
+              {[
+                ['Factory Tag Number', product.factoryTagNumber || '—'],
+                ['Inventory ID', product.productCode],
+                ['Category', product.category],
+                ['Gross Weight', `${formatWeight(product.weight?.gross)} g`],
+                ['Stone Weight', `${formatWeight(product.weight?.stone)} g`],
+                ['Tag Weight', `${formatWeight(product.weight?.tag)} g`],
+                ['Net Weight', `${formatWeight(product.weight?.net)} g`],
+                ['Status', product.status],
+              ].map(([label, value]) => <div key={label}><dt className="text-gray-500">{label}</dt><dd className="font-semibold">{value}</dd></div>)}
+            </dl>
+          </section>)}</div>
           <button type="button" onClick={() => setTagMatches(null)} className="rounded border px-3 py-2">Close</button>
         </section>
       </div>}
@@ -257,7 +265,7 @@ const ProductsPage = () => {
           placeholder="Search product code or factory tag..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); findTag(); } }}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void findTag(e.currentTarget.value); } }}
           className="px-3 md:px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-gold focus:border-transparent text-xs md:text-sm"
         />
         <select
