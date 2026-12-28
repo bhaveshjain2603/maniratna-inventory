@@ -1,54 +1,298 @@
-import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Add, PictureAsPdf, Visibility } from '@mui/icons-material';
-import toast from 'react-hot-toast';
-import api from '../utils/api';
-import { exportFactoryVoucherPdf } from '../utils/factoryVoucherPdf';
+import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import toast from "react-hot-toast";
+import { Add, PictureAsPdf, Visibility } from "@mui/icons-material";
+import api from "../utils/api";
+import { exportFactoryVoucherPdf } from "../utils/factoryVoucherPdf";
+import { grossWeightByItemType } from "../utils/voucherItems";
 
-export default function FactoryPurchaseHistoryPage() {
+const weight = (value) => `${Number(value || 0).toFixed(3)} g`;
+
+const FactoryPurchaseHistoryPage = () => {
+  const [filters, setFilters] = useState({ search: "", status: "" });
+  const [stats, setStats] = useState(null);
+  const [data, setData] = useState({ vouchers: [], total: 0, pages: 0 });
   const [page, setPage] = useState(1);
-  const [data, setData] = useState({ vouchers: [], pages: 0, total: 0 });
   const [loading, setLoading] = useState(true);
+  const update = (key, value) => {
+    setPage(1);
+    setFilters((current) => ({ ...current, [key]: value }));
+  };
+
   useEffect(() => {
-    let active = true;
-    setLoading(true);
-    api.get('/factory-purchases', { params: { page } }).then((response) => {
-      if (active) setData(response.data);
-    }).catch((error) => { if (active) toast.error(error.response?.data?.message || 'Unable to load purchases'); })
-      .finally(() => active && setLoading(false));
-    return () => { active = false; };
-  }, [page]);
-  return <div className="space-y-5">
-    <header className="flex flex-wrap items-center justify-between gap-3">
-      <div><p className="text-sm text-gray-500">Factory</p><h1 className="text-2xl font-bold md:text-3xl">Purchase voucher history</h1></div>
-      <Link to="/factory/purchases/new" className="rounded-lg bg-matte-black px-4 py-2.5 font-semibold text-white"><Add className="mr-1" />Create purchase voucher</Link>
-    </header>
-    <section className="overflow-hidden rounded-xl bg-white shadow-sm">
-      {loading ? <p className="p-8 text-center">Loading purchases…</p> : !data.vouchers.length ? <p className="p-8 text-center text-gray-500">No purchase vouchers found</p> : <>
-        <div className="divide-y md:hidden">{data.vouchers.map((voucher) => <article key={voucher._id} className="space-y-2 p-4">
-          <div className="flex justify-between"><strong>{voucher.factoryVoucherNumber}</strong><span>{voucher.status}</span></div>
-          <p>{voucher.factorySnapshot?.name}</p><p className="text-sm text-gray-500">{new Date(voucher.voucherDate).toLocaleDateString('en-IN')}</p>
-          <p>{voucher.totals?.totalProducts || 0} products · {Number(voucher.totals?.totalGrossWeight || 0).toFixed(3)} g</p>
-          <div className="flex gap-2"><Link to={`/factory/purchases/${voucher._id}`} className="rounded border px-3 py-2"><Visibility fontSize="small" /> View</Link>
-            {voucher.status === 'Draft' ? <Link to={`/factory/purchases/${voucher._id}/edit`} className="rounded border px-3 py-2">Edit draft</Link> :
-              <button onClick={() => !exportFactoryVoucherPdf(voucher, true) && toast.error('Allow pop-ups to print')} className="rounded border px-3 py-2"><PictureAsPdf fontSize="small" /> PDF</button>}</div>
-        </article>)}</div>
-        <div className="hidden overflow-x-auto md:block"><table className="w-full text-sm"><thead className="bg-matte-black text-white"><tr>
-          {['Voucher', 'Date', 'Factory', 'Products', 'Gross', 'Net', 'Status', 'Actions'].map((h) => <th key={h} className="p-3 text-left">{h}</th>)}
-        </tr></thead><tbody className="divide-y">{data.vouchers.map((voucher) => <tr key={voucher._id}>
-          <td className="p-3 font-semibold">{voucher.factoryVoucherNumber}</td><td className="p-3">{new Date(voucher.voucherDate).toLocaleDateString('en-IN')}</td>
-          <td className="p-3">{voucher.factorySnapshot?.name}</td><td className="p-3">{voucher.totals?.totalProducts || 0}</td>
-          <td className="p-3">{Number(voucher.totals?.totalGrossWeight || 0).toFixed(3)} g</td><td className="p-3">{Number(voucher.totals?.totalNetWeight || 0).toFixed(3)} g</td>
-          <td className="p-3">{voucher.status}</td><td className="p-3"><div className="flex gap-2">
-            <Link aria-label="View voucher" to={`/factory/purchases/${voucher._id}`} className="rounded border p-2"><Visibility fontSize="small" /></Link>
-            {voucher.status === 'Draft' ? <Link to={`/factory/purchases/${voucher._id}/edit`} className="rounded border p-2">Edit</Link> :
-              <button aria-label="View PDF" onClick={() => !exportFactoryVoucherPdf(voucher, true) && toast.error('Allow pop-ups to print')} className="rounded border p-2"><PictureAsPdf fontSize="small" /></button>}
-          </div></td>
-        </tr>)}</tbody></table></div>
-      </>}
-      <footer className="flex flex-wrap items-center justify-between gap-2 border-t p-4 text-sm"><span>{data.total} vouchers</span>
-        <button disabled={page <= 1} onClick={() => setPage(page - 1)} className="rounded border px-3 py-1 disabled:opacity-40">Previous</button>
-        <span>Page {page} of {Math.max(1, data.pages)}</span><button disabled={page >= data.pages} onClick={() => setPage(page + 1)} className="rounded border px-3 py-1 disabled:opacity-40">Next</button></footer>
-    </section>
-  </div>;
-}
+    api
+      .get("/factory-purchases/stats")
+      .then((response) => setStats(response.data))
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setLoading(true);
+      api
+        .get("/factory-purchases", { params: { ...filters, page, limit: 10 } })
+        .then((response) => setData(response.data))
+        .catch((error) =>
+          toast.error(
+            error.response?.data?.message ||
+              "Unable to load purchase voucher history",
+          ),
+        )
+        .finally(() => setLoading(false));
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [filters, page]);
+
+  return (
+    <div className="space-y-5">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-sm text-gray-500">Factory</p>
+          <h1 className="text-2xl font-bold text-matte-black md:text-3xl">
+            Factory purchase voucher history
+          </h1>
+        </div>
+        <Link
+          to="/factory/purchases/new"
+          className="rounded-lg bg-matte-black px-4 py-2.5 font-semibold text-white"
+        >
+          <Add className="mr-1" />
+          Create purchase voucher
+        </Link>
+      </header>
+      {stats && (
+        <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+          {[
+            ["Total vouchers", stats.totalVouchers],
+            ["Draft vouchers", stats.draftVouchers],
+            ["Finalized vouchers", stats.finalizedVouchers],
+            ["Products purchased", stats.totalProductsPurchased],
+            ["Gross purchased", weight(stats.totalGrossWeightPurchased)],
+            ["Net purchased", weight(stats.totalNetWeightPurchased)],
+          ].map(([label, value]) => (
+            <div key={label} className="rounded-xl bg-white p-4 shadow-sm">
+              <p className="text-xs text-gray-500">{label}</p>
+              <p className="mt-1 font-bold">{value}</p>
+            </div>
+          ))}
+        </section>
+      )}
+      {stats?.recentVouchers?.length > 0 && (
+        <section className="rounded-xl bg-white p-4 shadow-sm">
+          <h2 className="mb-3 font-semibold">Recent purchase vouchers</h2>
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+            {stats.recentVouchers.map((voucher) => (
+              <Link
+                key={voucher._id}
+                to={
+                  voucher.status === "Draft"
+                    ? `/factory/purchases/${voucher._id}/edit`
+                    : `/factory/purchases/${voucher._id}`
+                }
+                className="rounded-lg border p-3 hover:bg-gray-50"
+              >
+                <p className="font-semibold text-amber-800">
+                  {voucher.factoryVoucherNumber}
+                </p>
+                <p className="mt-1 text-xs text-gray-500">
+                  {voucher.factorySnapshot?.name || "Factory"} ·{" "}
+                  {voucher.status}
+                </p>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+      <section className="grid grid-cols-1 gap-2 rounded-lg bg-white p-3 shadow sm:grid-cols-2">
+        <input
+          value={filters.search}
+          onChange={(event) => update("search", event.target.value)}
+          placeholder="Voucher number"
+          className="rounded-lg border p-2.5"
+        />
+        <select
+          value={filters.status}
+          onChange={(event) => update("status", event.target.value)}
+          className="rounded-lg border p-2.5"
+        >
+          <option value="">All statuses</option>
+          <option>Draft</option>
+          <option>Finalized</option>
+        </select>
+      </section>
+      <section className="overflow-hidden rounded-xl bg-white shadow-sm">
+        <div className="divide-y xl:hidden">
+          {loading ? <p className="p-8 text-center">Loading purchase vouchers…</p> :
+            !data.vouchers.length ? <p className="p-8 text-center text-gray-500">No purchase vouchers found</p> :
+            data.vouchers.map((voucher) => {
+              const breakdown = grossWeightByItemType(voucher.items);
+              const totals = voucher.totals || {};
+              return <article key={voucher._id} className="p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div><p className="font-semibold text-amber-800">{voucher.factoryVoucherNumber}</p>
+                    <p className="mt-1 text-xs text-gray-500">{new Date(voucher.voucherDate).toLocaleDateString("en-IN")}</p></div>
+                  <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${voucher.status === "Draft" ? "bg-amber-100 text-amber-800" : "bg-green-100 text-green-800"}`}>{voucher.status}</span>
+                </div>
+                <p className="mt-3 text-lg font-medium text-gray-800">{voucher.factorySnapshot?.name || "Factory not specified"}</p>
+                <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg bg-gray-50 p-3 text-sm">
+                  {[
+                    ["Products", totals.totalProducts ?? 0],
+                    ["Gross weight", weight(totals.totalGrossWeight)],
+                    ["Total Gross Weight (Plain Items)", weight(breakdown.plain)],
+                    ["Total Gross Weight (Stone Items)", weight(breakdown.stone)],
+                    ["Net weight", weight(totals.totalNetWeight)],
+                    ["Fine weight", weight(totals.totalFineWeight)],
+                    ["Stone less", voucher.stoneLess !== false ? "On" : "Off"],
+                    ...(voucher.stoneLess !== false ? [["Stone amount", `₹${Number(totals.totalStoneAmount || 0).toFixed(2)}`]] : []),
+                  ].map(([label, value]) => <div key={label}><dt className="text-xs text-gray-500">{label}</dt><dd className="font-medium">{value}</dd></div>)}
+                </dl>
+                <div className="mt-3 flex gap-2">
+                  <Link to={voucher.status === "Draft" ? `/factory/purchases/${voucher._id}/edit` : `/factory/purchases/${voucher._id}`} className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium">
+                    <Visibility fontSize="small" />{voucher.status === "Draft" ? "Edit draft" : "View voucher"}
+                  </Link>
+                  {voucher.status === "Finalized" && <button type="button" onClick={() => !exportFactoryVoucherPdf(voucher, true) && toast.error("Allow pop-ups to print the voucher")} className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium">
+                    <PictureAsPdf fontSize="small" />View PDF
+                  </button>}
+                </div>
+              </article>;
+            })}
+        </div>
+        <div className="hidden overflow-x-auto xl:block">
+          <table className="w-full min-w-[850px]">
+            <thead className="bg-matte-black text-left text-xs text-white">
+              <tr>
+                {[
+                  "Purchase Voucher",
+                  "Date",
+                  "Factory",
+                  "Products",
+                  "Gross",
+                  "Net",
+                  "Stone amount",
+                  "Status",
+                  "Created",
+                  "Actions",
+                ].map((heading) => (
+                  <th key={heading} className={heading === "Stone amount" ? "p-3 text-right" : "p-3"}>
+                    {heading}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {loading ? (
+                <tr>
+                  <td colSpan={10} className="p-10 text-center">
+                    Loading purchase vouchers…
+                  </td>
+                </tr>
+              ) : !data.vouchers.length ? (
+                <tr>
+                  <td colSpan={10} className="p-10 text-center text-gray-500">
+                    No purchase vouchers found
+                  </td>
+                </tr>
+              ) : (
+                data.vouchers.map((voucher) => (
+                  <tr key={voucher._id} className="text-sm hover:bg-gray-50">
+                    <td className="p-3 font-semibold text-amber-800">
+                      {voucher.factoryVoucherNumber}
+                    </td>
+                    <td className="p-3">
+                      {new Date(voucher.voucherDate).toLocaleDateString(
+                        "en-IN",
+                      )}
+                    </td>
+                    <td className="p-3">
+                      {voucher.factorySnapshot?.name || "—"}
+                    </td>
+                    <td className="p-3">
+                      {voucher.totals?.totalProducts || 0}
+                    </td>
+                    <td className="p-3">
+                      {weight(voucher.totals?.totalGrossWeight)}
+                    </td>
+                    <td className="p-3">
+                      {weight(voucher.totals?.totalNetWeight)}
+                    </td>
+                    <td className="p-3 text-right">
+                      {voucher.stoneLess !== false
+                        ? `₹${Number(voucher.totals?.totalStoneAmount || 0).toFixed(2)}`
+                        : "—"}
+                    </td>
+                    <td className="p-3">
+                      <span
+                        className={`rounded-full px-2 py-1 text-xs ${voucher.status === "Draft" ? "bg-amber-100 text-amber-800" : "bg-green-100 text-green-800"}`}
+                      >
+                        {voucher.status}
+                      </span>
+                    </td>
+                    <td className="p-3">
+                      {new Date(voucher.createdAt).toLocaleDateString("en-IN")}
+                    </td>
+                    <td className="p-3">
+                      <div className="flex gap-1">
+                        <Link
+                          title={
+                            voucher.status === "Draft"
+                              ? "Edit draft"
+                              : "View details"
+                          }
+                          to={
+                            voucher.status === "Draft"
+                              ? `/factory/purchases/${voucher._id}/edit`
+                              : `/factory/purchases/${voucher._id}`
+                          }
+                          className="rounded p-2 hover:bg-gray-100"
+                        >
+                          <Visibility fontSize="small" />
+                        </Link>
+                        {voucher.status === "Finalized" && (
+                          <button
+                            title="Export PDF"
+                            onClick={() =>
+                              !exportFactoryVoucherPdf(voucher, true) &&
+                              toast.error("Allow pop-ups to print the voucher")
+                            }
+                            className="rounded p-2 hover:bg-gray-100"
+                          >
+                            <PictureAsPdf fontSize="small" />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+        <div className="flex flex-col gap-3 border-t p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
+          <span>
+            {data.total} voucher{data.total === 1 ? "" : "s"}
+          </span>
+          <div className="flex items-center justify-between gap-3">
+            <button
+              disabled={page <= 1}
+              onClick={() => setPage((current) => current - 1)}
+              className="rounded border px-3 py-1 disabled:opacity-40"
+            >
+              Previous
+            </button>
+            <span>
+              Page {page} of {Math.max(1, data.pages)}
+            </span>
+            <button
+              disabled={page >= data.pages}
+              onClick={() => setPage((current) => current + 1)}
+              className="rounded border px-3 py-1 disabled:opacity-40"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+};
+
+export default FactoryPurchaseHistoryPage;

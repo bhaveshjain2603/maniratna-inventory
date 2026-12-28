@@ -111,11 +111,41 @@ export const list = async (req, res) => {
   try {
     const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
     const limit = 10;
+    const filter = {};
+    if (['Draft', 'Finalized'].includes(req.query.status)) filter.status = req.query.status;
+    const search = String(req.query.search || '').trim();
+    if (search) {
+      const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      filter.$or = [
+        { factoryVoucherNumber: { $regex: escaped, $options: 'i' } },
+        { 'factorySnapshot.name': { $regex: escaped, $options: 'i' } },
+      ];
+    }
     const [vouchers, total] = await Promise.all([
-      Purchase.find().sort({ voucherDate: -1, createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
-      Purchase.countDocuments(),
+      Purchase.find(filter).sort({ voucherDate: -1, createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+      Purchase.countDocuments(filter),
     ]);
     res.json({ vouchers, total, page, pages: Math.ceil(total / limit) });
+  } catch (error) { respond(res, error); }
+};
+
+export const stats = async (_req, res) => {
+  try {
+    const [totalVouchers, draftVouchers, finalizedVouchers, purchased, recentVouchers] = await Promise.all([
+      Purchase.countDocuments(),
+      Purchase.countDocuments({ status: 'Draft' }),
+      Purchase.countDocuments({ status: 'Finalized' }),
+      Purchase.aggregate([
+        { $match: { status: 'Finalized' } },
+        { $group: { _id: null, products: { $sum: '$totals.totalProducts' },
+          gross: { $sum: '$totals.totalGrossWeight' }, net: { $sum: '$totals.totalNetWeight' } } },
+      ]),
+      Purchase.find().sort({ createdAt: -1 }).limit(5).lean(),
+    ]);
+    res.json({ totalVouchers, draftVouchers, finalizedVouchers,
+      totalProductsPurchased: purchased[0]?.products || 0,
+      totalGrossWeightPurchased: purchased[0]?.gross || 0,
+      totalNetWeightPurchased: purchased[0]?.net || 0, recentVouchers });
   } catch (error) { respond(res, error); }
 };
 
