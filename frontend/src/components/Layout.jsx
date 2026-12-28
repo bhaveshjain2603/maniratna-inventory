@@ -117,8 +117,8 @@ const Layout = () => {
                 </button>
                 {factoryExpanded && sidebarOpen && <div id="factory-navigation" className="ml-5 mt-1 space-y-1 border-l border-gray-600 pl-3">
                   {[
-                    { label: 'Purchase Voucher', path: '/factory/purchases', icon: <PurchaseIcon fontSize="small" />, active: pathname.startsWith('/factory/purchases') },
-                    { label: 'Return Voucher', path: '/factory/returns', icon: <ReturnIcon fontSize="small" />, active: pathname.startsWith('/factory') && !pathname.startsWith('/factory/purchases') },
+                    { label: 'Purchase', path: '/factory/purchases', icon: <PurchaseIcon fontSize="small" />, active: pathname.startsWith('/factory/purchases') },
+                    { label: 'Return', path: '/factory/returns', icon: <ReturnIcon fontSize="small" />, active: pathname.startsWith('/factory') && !pathname.startsWith('/factory/purchases') },
                   ].map((entry) => <Link key={entry.path} to={entry.path}
                     aria-current={entry.active ? 'page' : undefined}
                     onClick={() => isMobile && setSidebarOpen(false)}

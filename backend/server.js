@@ -12,6 +12,7 @@ import factoryVoucherRoutes from './routes/factoryVouchers.js';
 import factoryPurchaseRoutes from './routes/factoryPurchases.js';
 import stockAuditRoutes from './routes/stockAudits.js';
 import { removeTagBarcodeFields } from './utils/removeTagBarcodeFields.js';
+import { prefixExistingFactoryTags } from './utils/prefixExistingFactoryTags.js';
 
 dotenv.config();
 
@@ -29,6 +30,7 @@ mongoose.connect(process.env.MONGODB_URI, {
 })
 .then(async () => {
   await removeTagBarcodeFields();
+  await prefixExistingFactoryTags();
   console.log('MongoDB connected');
 })
 .catch(err => console.log('MongoDB connection error:', err));
