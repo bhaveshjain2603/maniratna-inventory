@@ -29,6 +29,8 @@ import VoucherDetailPage from "./pages/VoucherDetailPage";
 import FactoryVoucherHistoryPage from "./pages/FactoryVoucherHistoryPage";
 import FactoryVoucherCreatePage from "./pages/FactoryVoucherCreatePage";
 import FactoryVoucherDetailPage from "./pages/FactoryVoucherDetailPage";
+import FactoryPurchaseCreatePage from "./pages/FactoryPurchaseCreatePage";
+import FactoryPurchaseHistoryPage from "./pages/FactoryPurchaseHistoryPage";
 import { StockAuditDashboard, StockAuditCreate, StockAuditDetail } from "./pages/StockAuditPages";
 
 function App() {
@@ -81,6 +83,10 @@ function App() {
             <Route path="vouchers/:id/edit" element={<VoucherCreatePage />} />
             <Route path="vouchers/:id" element={<VoucherDetailPage />} />
             <Route path="factory" element={<FactoryVoucherHistoryPage />} />
+            <Route path="factory/purchases" element={<FactoryPurchaseHistoryPage />} />
+            <Route path="factory/purchases/new" element={<FactoryPurchaseCreatePage />} />
+            <Route path="factory/purchases/:id/edit" element={<FactoryPurchaseCreatePage />} />
+            <Route path="factory/purchases/:id" element={<FactoryVoucherDetailPage purchase />} />
             <Route path="factory/new" element={<FactoryVoucherCreatePage />} />
             <Route path="factory/:id/edit" element={<FactoryVoucherCreatePage />} />
             <Route path="factory/:id" element={<FactoryVoucherDetailPage />} />

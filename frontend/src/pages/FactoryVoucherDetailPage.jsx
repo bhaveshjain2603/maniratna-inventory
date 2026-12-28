@@ -6,17 +6,19 @@ import api from '../utils/api';
 import { exportFactoryVoucherPdf } from '../utils/factoryVoucherPdf';
 import { fineWeightByItemType } from '../utils/voucherItems';
 
-const FactoryVoucherDetailPage = () => {
+const FactoryVoucherDetailPage = ({ purchase = false }) => {
   const { id } = useParams();
+  const base = purchase ? '/factory/purchases' : '/factory';
+  const endpoint = purchase ? '/factory-purchases' : '/factory-vouchers';
   const [voucher, setVoucher] = useState(null);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
-    api.get(`/factory-vouchers/${id}`).then((response) => setVoucher(response.data.voucher))
+    api.get(`${endpoint}/${id}`).then((response) => setVoucher(response.data.voucher))
       .catch((error) => toast.error(error.response?.data?.message || 'Unable to load factory voucher'))
       .finally(() => setLoading(false));
-  }, [id]);
+  }, [id, endpoint]);
   if (loading) return <p className="p-8 text-center">Loading factory voucher…</p>;
-  if (!voucher) return <div><Link to="/factory">← Factory voucher history</Link><p>Factory voucher not found.</p></div>;
+  if (!voucher) return <div><Link to={base}>← Factory voucher history</Link><p>Factory voucher not found.</p></div>;
   const orderedItems = [...(voucher.items || [])].sort((a, b) => Number(Number(a.stoneWeight) > 0) - Number(Number(b.stoneWeight) > 0));
   const weightTotals = orderedItems.reduce((sum, item) => {
     const gross = Number(item.grossWeight || 0);
@@ -27,14 +29,14 @@ const FactoryVoucherDetailPage = () => {
   }, { plainGross: 0, stoneGross: 0 });
   const fineWeightBreakdown = fineWeightByItemType(voucher.items);
   return <div className="mx-auto max-w-6xl space-y-5">
-    <header className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-3"><Link to="/factory" className="rounded-lg p-2 hover:bg-gray-100"><ArrowBack/></Link><div><p className="text-sm text-gray-500">Factory voucher</p><h1 className="text-2xl font-bold text-matte-black">{voucher.factoryVoucherNumber}</h1></div></div><div className="flex gap-2">{voucher.status === 'Draft' ? <Link to={`/factory/${id}/edit`} className="rounded-lg bg-matte-black px-4 py-2 text-white">Edit draft</Link> : <button onClick={() => !exportFactoryVoucherPdf(voucher) && toast.error('Allow pop-ups to print the voucher')} className="rounded-lg border px-4 py-2"><PictureAsPdf className="mr-1"/>Export PDF</button>}</div></header>
+    <header className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-3"><Link to={base} className="rounded-lg p-2 hover:bg-gray-100"><ArrowBack/></Link><div><p className="text-sm text-gray-500">{purchase ? "Factory purchase voucher" : "Factory return voucher"}</p><h1 className="text-2xl font-bold text-matte-black">{voucher.factoryVoucherNumber}</h1></div></div><div className="flex gap-2">{voucher.status === 'Draft' ? <Link to={`${base}/${id}/edit`} className="rounded-lg bg-matte-black px-4 py-2 text-white">Edit draft</Link> : <button onClick={() => !exportFactoryVoucherPdf(voucher, purchase) && toast.error('Allow pop-ups to print the voucher')} className="rounded-lg border px-4 py-2"><PictureAsPdf className="mr-1"/>Export PDF</button>}</div></header>
     <section className="grid gap-4 rounded-xl bg-white p-5 shadow-sm md:grid-cols-3">{[['Date', new Date(voucher.voucherDate).toLocaleDateString('en-IN')], ['Factory', voucher.factorySnapshot?.name || '—'], ['Contact', voucher.factorySnapshot?.phone || '—'], ['Address', voucher.factorySnapshot?.address || '—'], ['Status', voucher.status]].map(([label, value]) => <div key={label}><p className="text-xs text-gray-500">{label}</p><p className="font-semibold">{value}</p></div>)}</section>
     <section className="overflow-hidden rounded-xl bg-white shadow-sm">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[850px]">
           <thead className="bg-matte-black text-xs text-white">
             <tr>
-              {['Sl. No.', 'Product Code', 'Gross Weight', ...(voucher.stoneLess === false ? [] : ['Stone Weight']), 'Net Weight', 'Percentage (%)', 'Fine Weight', ...(voucher.stoneLess === false ? [] : ['Stone Amount'])].map((heading) => (
+              {['Sl. No.', 'Product Code', ...(purchase ? ['Category'] : []), 'Gross Weight', ...(voucher.stoneLess === false ? [] : ['Stone Weight']), 'Net Weight', 'Percentage (%)', 'Fine Weight', ...(voucher.stoneLess === false ? [] : ['Stone Amount'])].map((heading) => (
                 <th key={heading} className={`p-3 ${heading === 'Product Code' ? 'text-left' : heading === 'Stone Amount' ? 'text-right' : 'text-center'}`}>{heading}</th>
               ))}
             </tr>
@@ -44,6 +46,7 @@ const FactoryVoucherDetailPage = () => {
               <tr key={`${item.productCode}-${index}`}>
                 <td className="p-3 text-center">{index + 1}</td>
                 <td className="p-3 text-left font-semibold">{item.factoryTagNumber || item.productCode}</td>
+                {purchase && <td className="p-3 text-center">{item.category}</td>}
                 <td className="p-3 text-center">{Number(item.grossWeight).toFixed(3)} g</td>
                 {voucher.stoneLess !== false && <td className="p-3 text-center">{item.stoneWeight == null ? '—' : `${Number(item.stoneWeight).toFixed(3)} g`}</td>}
                 <td className="p-3 text-center">{Number(item.netWeight ?? item.grossWeight).toFixed(3)} g</td>

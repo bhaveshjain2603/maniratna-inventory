@@ -46,18 +46,22 @@ const FactoryVoucherHistoryPage = () => {
     <div className="space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-sm text-gray-500">Factory returns</p>
+          <p className="text-sm text-gray-500">Factory</p>
           <h1 className="text-2xl font-bold text-matte-black md:text-3xl">
-            Factory voucher history
+            Factory return voucher history
           </h1>
         </div>
+        <div className="flex flex-wrap gap-2">
+        <Link to="/factory/purchases" className="rounded-lg border px-4 py-2.5 font-semibold">Purchase history</Link>
+        <Link to="/factory/purchases/new" className="rounded-lg border border-gold px-4 py-2.5 font-semibold">Purchase voucher</Link>
         <Link
           to="/factory/new"
           className="rounded-lg bg-matte-black px-4 py-2.5 font-semibold text-white"
         >
           <Add className="mr-1" />
-          Create factory voucher
+          Create return voucher
         </Link>
+        </div>
       </header>
       {stats && (
         <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">

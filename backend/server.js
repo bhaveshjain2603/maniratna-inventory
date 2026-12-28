@@ -9,6 +9,7 @@ import analyticsRoutes from './routes/analytics.js';
 import stockOutRoutes from './routes/stockOutRoutes.js';
 import voucherRoutes from './routes/vouchers.js';
 import factoryVoucherRoutes from './routes/factoryVouchers.js';
+import factoryPurchaseRoutes from './routes/factoryPurchases.js';
 import stockAuditRoutes from './routes/stockAudits.js';
 import { removeTagBarcodeFields } from './utils/removeTagBarcodeFields.js';
 
@@ -40,6 +41,7 @@ app.use('/api/analytics', analyticsRoutes);
 app.use('/api/stock-out', stockOutRoutes);
 app.use('/api/vouchers', voucherRoutes);
 app.use('/api/factory-vouchers', factoryVoucherRoutes);
+app.use('/api/factory-purchases', factoryPurchaseRoutes);
 app.use('/api/stock-audits', stockAuditRoutes);
 
 // Health check endpoint

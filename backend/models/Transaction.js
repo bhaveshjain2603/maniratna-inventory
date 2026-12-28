@@ -72,6 +72,7 @@ const transactionSchema = new mongoose.Schema(
     voucherNumber: { type: String, index: true },
     factoryVoucher: { type: mongoose.Schema.Types.ObjectId, ref: 'FactoryVoucher', index: true },
     factoryVoucherNumber: { type: String, index: true },
+    factoryPurchaseVoucher: { type: mongoose.Schema.Types.ObjectId, ref: 'FactoryPurchaseVoucher', index: true },
     reversalOf: { type: mongoose.Schema.Types.ObjectId, ref: 'Transaction' },
 
     metadata: {
