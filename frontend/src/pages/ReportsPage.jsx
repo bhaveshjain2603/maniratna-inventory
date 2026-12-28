@@ -10,12 +10,12 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import api from "../utils/api";
-import { formatWeight } from "../utils/formatters";
 
 const ReportsPage = () => {
   const [categoryDistribution, setCategoryDistribution] = useState([]);
-  const [deadStock, setDeadStock] = useState([]);
   const [stockAging, setStockAging] = useState([]);
+  const [agingFilter, setAgingFilter] = useState("all");
+  const visibleAging = agingFilter === "dead" ? stockAging.filter((item) => item.isDeadStock) : stockAging;
   const [loading, setLoading] = useState(false);
   const [monthlySales, setMonthlySales] = useState([]);
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
@@ -69,14 +69,12 @@ const ReportsPage = () => {
   const fetchReportData = async () => {
     try {
       setLoading(true);
-      const [categoryRes, deadStockRes, stockAgingRes] = await Promise.all([
+      const [categoryRes, stockAgingRes] = await Promise.all([
         api.get("/analytics/category"),
-        api.get("/analytics/dead-stock"),
         api.get("/analytics/stock-aging"),
       ]);
 
       setCategoryDistribution(categoryRes.data.distribution || []);
-      setDeadStock(deadStockRes.data.deadStock || []);
       setStockAging(stockAgingRes.data.stockAging || []);
     } catch (error) {
       console.error("Error fetching report data:", error);
@@ -199,186 +197,35 @@ const ReportsPage = () => {
         )}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6">
-        {/* Dead Stock */}
-        <div className="bg-white rounded-lg shadow p-4 md:p-6">
-          <h2 className="mb-2 flex flex-col gap-1 text-sm font-bold text-matte-black sm:flex-row sm:items-center sm:justify-between md:mb-4 md:text-lg">
-            ⚠️ Dead Stock Report
-            <p className="text-sm md:text-lg">
-              📊 Total: {deadStock.length} product
-              {deadStock.length !== 1 ? "s" : ""}
-            </p>
-          </h2>
-          {deadStock.length > 0 ? (
-            <div className="overflow-x-auto">
-              <div className="max-h-[200px] overflow-y-auto border rounded-lg">
-                <table className="w-full text-xs md:text-sm">
-                  <thead className="bg-gray-100 sticky top-0 z-10">
-                    <tr>
-                      <th className="px-2 md:px-4 py-2 text-left">Code</th>
-                      <th className="px-2 md:px-4 py-2 text-left">Category</th>
-                      <th className="px-2 md:px-4 py-2 text-left">Gross Wt.</th>
-                      <th className="px-2 md:px-4 py-2 text-left">Net Wt.</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {deadStock.slice(0, 10).map((product) => (
-                      <tr
-                        key={product._id}
-                        className="border-t hover:bg-gray-50"
-                      >
-                        <td className="px-2 md:px-4 py-2 font-semibold text-gold">
-                          {product.productCode}
-                        </td>
-                        <td className="px-2 md:px-4 py-2 text-xs md:text-sm truncate">
-                          {product.category}
-                        </td>
-                        <td className="px-2 md:px-4 py-2">
-                          {product.weight?.gross}g
-                        </td>
-                        <td className="px-2 md:px-4 py-2">
-                          {product.weight?.net}g
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              {deadStock.length > 10 && (
-                <p className="text-xs md:text-sm text-gray-600 mt-2">
-                  ... and {deadStock.length - 10} more
-                </p>
-              )}
-            </div>
-          ) : (
-            <div className="text-center py-8 text-xs md:text-sm text-gray-600">
-              ✓ No dead stock found
-            </div>
-          )}
+      <section className="bg-white rounded-lg shadow p-4 md:p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-bold text-matte-black">Stock Aging</h2>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-sm font-semibold">Total: {visibleAging.length} products</span>
+            <select value={agingFilter} onChange={(event) => setAgingFilter(event.target.value)}
+              className="rounded-lg border px-3 py-2 text-sm">
+              <option value="all">All stock</option>
+              <option value="dead">Dead stock</option>
+            </select>
+          </div>
         </div>
-
-        {/* Fast Moving */}
-        {/* <div className="bg-white rounded-lg shadow p-4 md:p-6">
-          <h2 className="text-sm md:text-lg font-bold text-matte-black mb-2 md:mb-4">
-            🔥 Fast Moving Products
-            <span className="text-xs md:text-sm font-normal text-gray-600 ml-2 block md:inline">
-              (Last 30 days)
-            </span>
-          </h2>
-          {fastMoving.length > 0 ? (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs md:text-sm">
-                <thead className="bg-gray-100">
-                  <tr>
-                    <th className="px-2 md:px-4 py-2 text-left">Product Code</th>
-                    <th className="px-2 md:px-4 py-2 text-left">Product Category</th>
-                    <th className="px-2 md:px-4 py-2 text-left">Sales</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {fastMoving.map((item, index) => (
-                    <tr key={index} className="border-t hover:bg-gray-50">
-                      <td className="px-2 md:px-4 py-2 font-semibold text-gold">
-                        {item.productCode}
-                      </td>
-                      <td className="px-2 md:px-4 py-2 font-semibold">
-                        {item.category}
-                      </td>
-                      <td className="px-2 md:px-4 py-2">
-                        <span className="bg-blue-100 text-blue-800 px-2 md:px-3 py-1 rounded-full text-xs font-semibold">
-                          {item.count} 💰
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <div className="text-center py-8 text-xs md:text-sm text-gray-600">
-              No fast-moving products found
-            </div>
-          )}
-        </div> */}
-
-        {/* Stock Aging */}
-        <div className="bg-white rounded-lg shadow p-4 md:p-6">
-          <h2 className="mb-2 flex flex-col gap-1 text-sm font-bold text-matte-black sm:flex-row sm:items-center sm:justify-between md:mb-4 md:text-lg">
-            ⏳ Stock Aging
-            {/* <span className="text-xs md:text-sm font-normal text-gray-600 ml-2">
-              (Oldest inventory first)
-            </span> */}
-            <p className="text-sm md:text-lg">
-              📊 Total: {stockAging.length} product
-              {stockAging.length !== 1 ? "s" : ""}
-            </p>
-          </h2>
-
-          {stockAging.length > 0 ? (
-            <div className="overflow-x-auto">
-              <div className="max-h-[200px] overflow-y-auto border rounded-lg">
-                <table className="w-full text-xs md:text-sm">
-                  <thead className="bg-gray-100 sticky top-0 z-10">
-                    <tr>
-                      <th className="px-2 md:px-4 py-2 text-left">
-                        Product Code
-                      </th>
-
-                      <th className="px-2 md:px-4 py-2 text-left">Category</th>
-
-                      <th className="px-2 md:px-4 py-2 text-left">Gross Wt.</th>
-
-                      <th className="px-2 md:px-4 py-2 text-left">Days</th>
-                    </tr>
-                  </thead>
-
-                  <tbody>
-                    {/* {stockAging.slice(0, 10).map((item) => ( */}
-                    {stockAging.map((item) => (
-                      <tr key={item._id} className="border-t hover:bg-gray-50">
-                        <td className="px-2 md:px-4 py-2 font-semibold text-gold">
-                          {item.productCode}
-                        </td>
-
-                        <td className="px-2 md:px-4 py-2">{item.category}</td>
-
-                        <td className="px-2 md:px-4 py-2">
-                          {formatWeight(item.grossWeight)}
-                        </td>
-
-                        <td className="px-2 md:px-4 py-2">
-                          <span
-                            className={`px-2 py-1 rounded-full text-xs font-semibold ${
-                              item.daysInStock > 180
-                                ? "bg-red-100 text-red-800"
-                                : item.daysInStock > 90
-                                  ? "bg-orange-100 text-orange-800"
-                                  : "bg-green-100 text-green-800"
-                            }`}
-                          >
-                            {item.daysInStock} Days
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* {stockAging.length > 10 && (
-                <p className="text-xs md:text-sm text-gray-600 mt-2">
-                  ... and {stockAging.length - 10} more
-                </p>
-              )} */}
-            </div>
-          ) : (
-            <div className="text-center py-8 text-xs md:text-sm text-gray-600">
-              No aging inventory found
-            </div>
-          )}
+        <div className="max-h-[400px] overflow-auto rounded-lg border">
+          <table className="w-full min-w-[700px] text-sm">
+            <thead className="sticky top-0 z-10 bg-gray-100">
+              <tr>{['Product Code', 'Category', 'Gross Weight', 'Stone Weight', 'Tag Weight', 'Net Weight', 'Days'].map((heading) =>
+                <th key={heading} className="px-3 py-2 text-center first:text-left">{heading}</th>)}</tr>
+            </thead>
+            <tbody>{visibleAging.map((item) => <tr key={item._id} className="border-t hover:bg-gray-50">
+              <td className="px-3 py-2 font-semibold text-gold">{item.factoryTagNumber || item.productCode}</td>
+              <td className="px-3 py-2 text-center">{item.category}</td>
+              {[item.grossWeight, item.stoneWeight, item.tagWeight, item.netWeight].map((value, index) =>
+                <td key={index} className="px-3 py-2 text-center">{Number(value || 0).toFixed(3)} g</td>)}
+              <td className="px-3 py-2 text-center">{item.daysInStock} days</td>
+            </tr>)}</tbody>
+          </table>
+          {!visibleAging.length && <p className="p-6 text-center text-sm text-gray-600">No matching stock found</p>}
         </div>
-      </div>
+      </section>
 
       {/* Export Options */}
       <div className="bg-white rounded-lg shadow p-4 md:p-6">

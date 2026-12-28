@@ -326,6 +326,12 @@ export const getDeadStock = async (req, res) => {
 export const getStockAging = async (req, res) => {
   try {
     const today = new Date();
+    const ninetyDaysAgo = new Date(today);
+    ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
+    const recentlyMoved = new Set((await Transaction.distinct('product', {
+      statusType: { $in: ['Sold', 'Stock Out', 'Returned'] },
+      createdAt: { $gte: ninetyDaysAgo },
+    })).map(String));
 
     const products = await Product.find({
       status: 'In Stock',
@@ -340,10 +346,14 @@ export const getStockAging = async (req, res) => {
       return {
         _id: product._id,
         productCode: product.productCode,
+        factoryTagNumber: product.factoryTagNumber || product.productCode,
         category: product.category,
         grossWeight: product.weight?.gross || 0,
+        stoneWeight: product.weight?.stone || 0,
+        tagWeight: product.weight?.tag || 0,
         netWeight: product.weight?.net || 0,
         daysInStock,
+        isDeadStock: new Date(product.createdAt) < ninetyDaysAgo && !recentlyMoved.has(String(product._id)),
       };
     });
 
