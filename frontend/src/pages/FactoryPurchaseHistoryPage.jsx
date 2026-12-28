@@ -48,7 +48,7 @@ const FactoryPurchaseHistoryPage = () => {
         <div>
           <p className="text-sm text-gray-500">Factory</p>
           <h1 className="text-2xl font-bold text-matte-black md:text-3xl">
-            Factory purchase voucher history
+            Purchase voucher history
           </h1>
         </div>
         <Link
