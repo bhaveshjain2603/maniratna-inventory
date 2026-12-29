@@ -41,7 +41,12 @@ const ProductsPage = () => {
   ];
 
   useEffect(() => {
-    fetchProducts();
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => fetchProducts(controller.signal), search.trim() ? 250 : 0);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [search, category, status, grossWeightBucket]);
 
   useEffect(() => {
@@ -62,17 +67,18 @@ const ProductsPage = () => {
     return () => { active = false; };
   }, [category, bucketRefresh]);
 
-  const fetchProducts = async () => {
+  const fetchProducts = async (signal) => {
     try {
       setLoading(true);
       const response = await api.get("/products", {
         params: { search, category, status, grossWeightBucket },
+        signal,
       });
-      setProducts(response.data.products || []);
+      if (!signal?.aborted) setProducts(response.data.products || []);
     } catch (error) {
-      console.error("Error fetching products:", error);
+      if (!signal?.aborted) console.error("Error fetching products:", error);
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   };
 

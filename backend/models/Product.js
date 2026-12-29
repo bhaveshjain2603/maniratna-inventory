@@ -85,7 +85,10 @@ productSchema.pre('save', function(next) {
 // Index for faster searches
 productSchema.index({ productCode: 1 });
 productSchema.index({ factoryTagNumber: 1 });
+productSchema.index({ factoryTagNumber: 1 }, { name: 'factory_tag_case_insensitive', collation: { locale: 'en', strength: 2 } });
 productSchema.index({ category: 1 });
 productSchema.index({ status: 1 });
+productSchema.index({ createdAt: -1 });
+productSchema.index({ status: 1, category: 1, 'weight.gross': 1 });
 
 export default mongoose.model('Product', productSchema);

@@ -30,17 +30,19 @@ export const getAllProducts = async (req, res) => {
       query.status = 'In Stock';
       query['weight.gross'] = { $gte: grams, $lt: grams + 1 };
     }
-    if (search) {
+    if (search?.trim()) {
+      const literalSearch = exactFactoryTag(search.trim()).source.slice(1, -1);
       query.$or = [
-        { productCode: { $regex: search, $options: 'i' } },
-        { factoryTagNumber: { $regex: search, $options: 'i' } },
-        { qrCode: { $regex: search, $options: 'i' } },
+        { productCode: { $regex: literalSearch, $options: 'i' } },
+        { factoryTagNumber: { $regex: literalSearch, $options: 'i' } },
+        { qrCode: { $regex: literalSearch, $options: 'i' } },
       ];
     }
 
     const products = await Product.find(query)
-      .populate('createdBy', 'name')
-      .sort({ createdAt: -1 });
+      .select('productCode factoryTagNumber category weight status createdAt reason')
+      .sort({ createdAt: -1 })
+      .lean();
 
     res.json({ products, total: products.length });
   } catch (error) {
@@ -125,10 +127,11 @@ export const findProductsByTag = async (req, res) => {
     const tag = String(req.params.tag).replace(/[\u0000-\u001f\u007f]/g, '').trim();
     if (!tag) return res.json({ products: [], exact: false });
     if (req.query.factoryTagOnly === 'true') {
-      const exact = await Product.find({ factoryTagNumber: exactFactoryTag(tag) }).sort({ productCode: 1 });
+      const exact = await Product.find({ factoryTagNumber: tag })
+        .collation({ locale: 'en', strength: 2 }).sort({ productCode: 1 }).lean();
       if (exact.length) return res.json({ products: exact, exact: true });
       const partial = new RegExp(exactFactoryTag(tag).source.slice(1, -1), 'i');
-      const products = await Product.find({ factoryTagNumber: partial }).sort({ productCode: 1 });
+      const products = await Product.find({ factoryTagNumber: partial }).sort({ productCode: 1 }).lean();
       return res.json({ products, exact: false });
     }
     const query = { $or: [{ factoryTagNumber: exactFactoryTag(tag) }, { productCode: tag.toUpperCase() }, { productCode: numberedInventoryIds(tag) }] };
