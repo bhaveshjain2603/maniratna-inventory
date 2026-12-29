@@ -7,11 +7,11 @@ import { exactFactoryTag, numberedInventoryIds } from '../utils/factoryTag.js';
 import Voucher from '../models/Voucher.js';
 import FactoryVoucher from '../models/FactoryVoucher.js';
 
-const bulk = ['Earrings (Without Tag)', 'Gents Ring (Without Tag)', 'Ladies Ring (Without Tag)', 'Baby Rings (Without Tag)'];
 const validId = (id) => mongoose.Types.ObjectId.isValid(id);
 const snapshot = (p) => ({
   product: p._id, productCode: p.productCode, factoryTagNumber: p.factoryTagNumber || p.productCode,
-  category: p.category, gross: Number(p.weight?.gross || 0), stone: Number(p.weight?.stone || 0), net: Number(p.weight?.net || 0),
+  category: p.category, gross: Number(p.weight?.gross || 0), stone: Number(p.weight?.stone || 0),
+  tag: Number(p.weight?.tag || 0), net: Number(p.weight?.net || 0),
 });
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 const respondError = (res, error) => res.status(error.status || 500).json({ message: error.status ? error.message : 'Unable to complete stock audit action', error: error.message });
@@ -91,7 +91,6 @@ export const startAudit = async (req, res) => {
     if (!auditDate || Number.isNaN(date.getTime())) throw fail('Select a valid audit date');
     const result = await transaction(async (session) => {
       const filter = { status: 'In Stock' };
-      if (auditType === 'Full') filter.category = { $nin: bulk };
       if (auditType === 'Category') filter.category = category;
       if (auditType === 'Selected') filter._id = { $in: [...new Set(productIds)] };
       const products = await Product.find(filter).session(session).lean();
@@ -137,7 +136,7 @@ export const listAudits = async (req, res) => {
       expected: { $sum: { $cond: ['$expected', 1, 0] } }, verified: { $sum: { $cond: [{ $and: ['$expected', { $ne: [{ $ifNull: ['$scannedAt', null] }, null] }] }, 1, 0] } },
       missing: { $sum: { $cond: [{ $eq: ['$disposition', 'Missing'] }, 1, 0] } } } }]);
     const map = new Map(counts.map((c) => [String(c._id), c]));
-    const stock = await Product.countDocuments({ status: 'In Stock', category: { $nin: bulk } });
+    const stock = await Product.countDocuments({ status: 'In Stock' });
     res.json({ audits: audits.map((a) => ({ ...a, counts: map.get(String(a._id)) || {} })), availableStock: stock, total, page, lastCompletedId: lastCompleted?._id });
   } catch (error) { respondError(res, error); }
 };
@@ -151,7 +150,11 @@ export const getAudit = async (req, res) => {
       StockAuditItem.find({ audit: audit._id }).sort({ productCode: 1 }).lean(),
       StockAuditEvent.find({ audit: audit._id }).sort({ createdAt: -1 }).lean(),
     ]);
-    res.json({ audit, items, events, summary: summarize(items, events, audit.status) });
+    const displayItems = items.map((item) => ({
+      ...item,
+      tag: item.tag ?? Math.max(0, Math.round(((item.gross || 0) - (item.stone || 0) - (item.net || 0)) * 1000) / 1000),
+    }));
+    res.json({ audit, items: displayItems, events, summary: summarize(items, events, audit.status) });
   } catch (error) { respondError(res, error); }
 };
 

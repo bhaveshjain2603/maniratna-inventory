@@ -18,7 +18,7 @@ const auditItemSchema = new mongoose.Schema({
   audit: { type: mongoose.Schema.Types.ObjectId, ref: 'StockAudit', required: true, index: true },
   product: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', required: true },
   productCode: String, factoryTagNumber: String, category: String,
-  gross: Number, stone: Number, net: Number,
+  gross: Number, stone: Number, tag: Number, net: Number,
   draftReservations: { type: [String], default: [] },
   expected: { type: Boolean, default: true },
   scannedAt: Date,
