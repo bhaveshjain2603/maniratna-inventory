@@ -726,67 +726,39 @@ export const cancelVoucher = async (req, res) => {
         status: "Finalized",
       }).session(session);
       if (!voucher) throw new Error("Voucher not found or already cancelled");
+      const ids = voucher.items.map((item) => item.product);
+      const products = await Product.find({ _id: { $in: ids }, status: "Sold", soldVoucher: voucher._id })
+        .session(session).lean();
+      const byId = new Map(products.map((product) => [String(product._id), product]));
       for (const item of voucher.items) {
-        const inventoryProduct = await Product.findOne({
-          _id: item.product,
-          status: "Sold",
-          soldVoucher: voucher._id,
-        }).session(session);
-        if (!inventoryProduct)
-          throw new Error(
-            `Unable to restore ${item.productCode}; inventory has changed`,
-          );
-        const restored = await Product.updateOne(
-          { _id: item.product, status: "Sold", soldVoucher: voucher._id },
-          {
-            $set: {
-              status: "In Stock",
-              reason: "In Stock",
-              soldVoucher: null,
-              lastModifiedBy: userId(req),
-            },
-          },
-          { session },
-        );
-        if (restored.modifiedCount !== 1)
-          throw new Error(
-            `Unable to restore ${item.productCode}; inventory has changed`,
-          );
-        await Transaction.create(
-          [
-            {
-              product: item.product,
-              productCode: item.productCode,
-              category: item.category,
-              statusType: "Returned",
-              reason: "Other",
-              voucher: voucher._id,
-              voucherNumber: voucher.voucherNumber,
-              reversalOf: (
-                await Transaction.findOne({
-                  voucher: voucher._id,
-                  product: item.product,
-                  statusType: "Sold",
-                }).session(session)
-              )?._id,
-              weight: {
-                gross: inventoryProduct.weight.gross,
-                stone: inventoryProduct.weight.stone || 0,
-                tag: inventoryProduct.weight.tag || 0,
-                net: inventoryProduct.weight.net,
-              },
-              user: userId(req),
-              metadata: { cancellationReason: reason },
-            },
-          ],
-          { session },
-        );
+        if (!byId.has(String(item.product)))
+          throw new Error(`Unable to restore ${item.productCode}; inventory has changed`);
       }
+      const sales = await Transaction.find({ voucher: voucher._id, product: { $in: ids }, statusType: "Sold" })
+        .session(session).select("_id product").lean();
+      const saleByProduct = new Map(sales.map((sale) => [String(sale.product), sale._id]));
+      const restored = await Product.updateMany(
+        { _id: { $in: ids }, status: "Sold", soldVoucher: voucher._id },
+        { $set: { status: "In Stock", reason: "In Stock", soldVoucher: null, lastModifiedBy: userId(req) } },
+        { session },
+      );
+      if (restored.modifiedCount !== ids.length) throw new Error("Inventory has changed; voucher was not cancelled");
+      await Transaction.create(voucher.items.map((item) => {
+        const product = byId.get(String(item.product));
+        return {
+          product: item.product, productCode: item.productCode, category: item.category,
+          statusType: "Returned", reason: "Other", voucher: voucher._id, voucherNumber: voucher.voucherNumber,
+          reversalOf: saleByProduct.get(String(item.product)),
+          weight: { gross: product.weight.gross, stone: product.weight.stone || 0,
+            tag: product.weight.tag || 0, net: product.weight.net },
+          user: userId(req), metadata: { cancellationReason: reason },
+        };
+      }), { session });
       voucher.status = "Cancelled";
       voucher.cancelledAt = new Date();
       voucher.cancellationReason = reason;
       updated = await voucher.save({ session });
-    });
+    }, { maxCommitTimeMS: 10000 });
     const [voucher] = await hydrateVoucherStoneWeights([updated]);
     res.json({
       message: "Voucher cancelled and products restored",

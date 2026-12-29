@@ -17,6 +17,7 @@ const VoucherDetailPage = () => {
   const [showCancel, setShowCancel] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const [cancelMessage, setCancelMessage] = useState("");
   useEffect(() => {
     api
       .get(`/vouchers/${id}`)
@@ -32,13 +33,29 @@ const VoucherDetailPage = () => {
       return;
     }
     setBusy(true);
+    setCancelMessage("");
     try {
-      const response = await api.post(`/vouchers/${id}/cancel`, { reason });
+      const response = await api.post(`/vouchers/${id}/cancel`, { reason }, { timeout: 45000 });
       setVoucher(response.data.voucher);
       setShowCancel(false);
       toast.success("Voucher cancelled and products restored");
     } catch (error) {
-      toast.error(error.response?.data?.message || "Unable to cancel voucher");
+      if (!error.response) {
+        // A timed out request may still have committed on the server.
+        try {
+          const { data } = await api.get(`/vouchers/${id}`, { timeout: 10000 });
+          setVoucher(data.voucher);
+          if (data.voucher.status === "Cancelled") {
+            setShowCancel(false);
+            toast.success("Voucher cancelled and products restored");
+            return;
+          }
+        } catch { /* The current voucher status could not be confirmed. */ }
+        setCancelMessage("Cancellation could not be confirmed. Refresh the voucher status before trying again.");
+      } else {
+        setCancelMessage(error.response.data?.message || "Unable to cancel voucher");
+      }
+      toast.error(error.response?.data?.message || "Cancellation could not be confirmed");
     } finally {
       setBusy(false);
     }
@@ -252,9 +269,11 @@ const VoucherDetailPage = () => {
                 className="mt-1 w-full rounded-lg border p-2"
               />
             </label>
+            {cancelMessage && <p role="alert" className="mt-3 text-sm text-red-700">{cancelMessage}</p>}
             <div className="mt-4 flex justify-end gap-2">
               <button
                 onClick={() => setShowCancel(false)}
+                disabled={busy}
                 className="rounded-lg border px-4 py-2"
               >
                 Keep voucher
