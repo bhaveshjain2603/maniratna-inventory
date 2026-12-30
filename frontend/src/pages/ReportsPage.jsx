@@ -8,6 +8,9 @@ import {
   Tooltip,
   Legend,
   ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
 } from "recharts";
 import api from "../utils/api";
 
@@ -91,6 +94,11 @@ const ReportsPage = () => {
     "#7C3AED",
     "#B8860B",
     "#2563EB",
+  ];
+  const categoryColors = [
+    "#D4AF37", "#2563EB", "#16A34A", "#DC2626", "#7C3AED", "#0891B2",
+    "#EA580C", "#DB2777", "#475569", "#65A30D", "#9333EA", "#0F766E",
+    "#A16207", "#4F46E5", "#BE123C", "#0369A1",
   ];
 
   const categoryKeys = [
@@ -179,17 +187,28 @@ const ReportsPage = () => {
         {loading ? (
           <div className="text-center py-12 text-xs md:text-sm">Loading...</div>
         ) : categoryDistribution.length > 0 ? (
-          <ResponsiveContainer width="100%" height={250}>
-            <BarChart data={categoryDistribution}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="_id" tick={{ fontSize: 12 }} />
-              <YAxis tick={{ fontSize: 12 }} />
-              <Tooltip />
-              <Legend wrapperStyle={{ fontSize: 12 }} />
-              <Bar dataKey="count" fill="#D4AF37" name="Count" />
-              <Bar dataKey="totalNetWeight" fill="#2A2A2A" name="Net Weight" />
-            </BarChart>
-          </ResponsiveContainer>
+          <div className="grid items-center gap-4 md:grid-cols-2">
+            <ResponsiveContainer width="100%" height={300}>
+              <PieChart>
+                <Pie data={categoryDistribution} dataKey="count" nameKey="_id"
+                  cx="50%" cy="50%" outerRadius="85%" paddingAngle={1}>
+                  {categoryDistribution.map((entry, index) => (
+                    <Cell key={entry._id} fill={categoryColors[index % categoryColors.length]} />
+                  ))}
+                </Pie>
+                <Tooltip formatter={(value) => [`${value} products`, "Count"]} />
+              </PieChart>
+            </ResponsiveContainer>
+            <ul className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+              {categoryDistribution.map((entry, index) => (
+                <li key={entry._id} className="flex items-center gap-2">
+                  <span className="h-3 w-3 shrink-0 rounded-sm" style={{ backgroundColor: categoryColors[index % categoryColors.length] }} />
+                  <span>{entry._id || "Uncategorized"}</span>
+                  <span className="ml-auto font-semibold">{entry.count}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
         ) : (
           <div className="text-center py-12 text-xs md:text-sm text-gray-600">
             No data available
