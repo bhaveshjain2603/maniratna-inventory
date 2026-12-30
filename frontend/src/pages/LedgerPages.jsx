@@ -141,16 +141,21 @@ export function LedgerDashboard() {
   </div>;
 }
 
+const movement = (entry, key, direction) => Math.max(0, (entry[key] || 0) * (direction === "in" ? 1 : -1));
+const movementColumns = dimensions.flatMap((key) => ["in", "out"].map((direction) => ({ key, direction })));
+const movementLabel = ({ key, direction }) => labels[key] + (direction === "in" ? " IN" : " OUT");
+const movementTotal = (entries, column) => entries.reduce((sum, entry) => sum + movement(entry, column.key, column.direction), 0);
+
 function exportExcel(statement) {
   const escape = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const row = (cells) => "<Row>" + cells.map((v) => '<Cell><Data ss:Type="String">' + escape(v) + "</Data></Cell>").join("") + "</Row>";
   const rows = [
-    ["MANIRATNA JEWELS", "Ledger statement"], [statement.account.name, yearLabel(statement.year)],
-    ["Date", "Type", ...dimensions.map((k) => labels[k]), ...dimensions.map((k) => "Balance " + labels[k])],
-    ["", "Opening balance", ...dimensions.map(() => ""), ...dimensions.map((k) => display(k, statement.opening[k]))],
-    ...statement.entries.map((e) => [dateText(e.date), e.type, ...dimensions.map((k) => display(k, e[k])),
+    ["MANIRATNA JEWELS", "Ledger statement"], [statement.account.name, statement.from + " to " + statement.to],
+    ["Date", "Type", ...movementColumns.map(movementLabel), ...dimensions.map((k) => "Balance " + labels[k])],
+    ["", "Opening balance", ...movementColumns.map(() => ""), ...dimensions.map((k) => display(k, statement.opening[k]))],
+    ...statement.entries.map((e) => [dateText(e.date), e.type, ...movementColumns.map((c) => display(c.key, movement(e, c.key, c.direction))),
       ...dimensions.map((k) => display(k, e.balance[k]))]),
-    ["", "Closing balance", ...dimensions.map((k) => display(k, statement.totals[k])), ...dimensions.map((k) => display(k, statement.closing[k]))],
+    ["", "Closing balance", ...movementColumns.map((c) => display(c.key, movementTotal(statement.entries, c))), ...dimensions.map((k) => display(k, statement.closing[k]))],
   ];
   const xml = '<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?>' +
     '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Ledger"><Table>' +
@@ -165,6 +170,8 @@ export function LedgerStatement({ type }) {
   const [params, setParams] = useSearchParams();
   const party = params.get("party") || "";
   const [year, setYear] = useState(String(currentYear()));
+  const [from, setFrom] = useState(currentYear() + "-04-01");
+  const [to, setTo] = useState((currentYear() + 1) + "-03-31");
   const [statement, setStatement] = useState(null);
   const [loading, setLoading] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -172,12 +179,12 @@ export function LedgerStatement({ type }) {
   useEffect(() => {
     let active = true;
     setStatement(null);
-    if (!party) { setLoading(false); return undefined; }
+    if (!party || !from || !to || from > to) { setLoading(false); return undefined; }
     setLoading(true);
-    api.get("/ledger/statement", { params: { type, party, year } }).then(({ data }) => active && setStatement(data))
+    api.get("/ledger/statement", { params: { type, party, year, from, to } }).then(({ data }) => active && setStatement({ ...data, from, to }))
       .catch((e) => active && toast.error(errorMessage(e))).finally(() => active && setLoading(false));
     return () => { active = false; };
-  }, [type, party, year, revision]);
+  }, [type, party, year, from, to, revision]);
   const reverse = async () => {
     try {
       await api.post("/ledger/entries/" + reversing + "/reverse");
@@ -192,6 +199,7 @@ export function LedgerStatement({ type }) {
       #ledger-print .ledger-scroll { overflow: visible !important; }
       #ledger-print .no-print { display: none !important; }
       #ledger-print table { font-size: 9pt; }
+      @page { size: landscape; margin: 10mm; }
       body:has(#ledger-print) *:has(#ledger-print) { overflow: visible !important; height: auto !important; position: static !important; display: block !important; }
     }`}</style>
     <Header title={type + " ledger"}>
@@ -199,29 +207,33 @@ export function LedgerStatement({ type }) {
       <button className={button} disabled={!statement} onClick={() => window.print()}>Print / PDF</button>
       <button className={button} disabled={!statement} onClick={() => exportExcel(statement)}>Excel</button>
     </Header>
-    <section className={panel + " grid gap-4 sm:grid-cols-2"}>
+    <section className={panel + " grid gap-4 sm:grid-cols-2 xl:grid-cols-4"}>
       <label>Account<select className={field} value={party} onChange={(e) => setParams(e.target.value ? { party: e.target.value } : {})}>
         <option value="">Select {type.toLowerCase()}</option>{accounts.map((a) => <option key={a.party} value={a.party}>{a.name}{a.phone ? " · " + a.phone : ""}</option>)}
       </select></label>
-      <label>Financial year<select className={field} value={year} onChange={(e) => setYear(e.target.value)}>
+      <label>Financial year<select className={field} value={year} onChange={(e) => {
+        const y = e.target.value; setYear(y); setFrom(y + "-04-01"); setTo((Number(y) + 1) + "-03-31");
+      }}>
         {Array.from(new Set([Number(year), ...Array.from({ length: 12 }, (_, i) => currentYear() + 1 - i)])).sort((a, b) => b - a).map((y) => <option key={y} value={y}>{yearLabel(y)}</option>)}
       </select></label>
+      <label>From date<input type="date" className={field} value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></label>
+      <label>To date<input type="date" className={field} value={to} min={from} onChange={(e) => setTo(e.target.value)} /></label>
     </section>
     {loading && <p>Loading statement…</p>}
     {statement && <section id="ledger-print" className={panel}>
       <div className="mb-4 text-center"><h2 className="text-xl font-bold">MANIRATNA JEWELS</h2>
-        <p>{type} ledger · {statement.account.name} · {yearLabel(year)}</p></div>
-      <p className="mb-3 text-sm text-gray-600">Positive = payable to party. Negative = receivable from party.</p>
+        <p>{type} ledger · {statement.account.name} · {dateText(from + "T00:00:00+05:30")} to {dateText(to + "T00:00:00+05:30")}</p></div>
+      <p className="mb-3 text-sm text-gray-600">IN increases the payable balance. OUT increases the receivable balance.</p>
       <div className="ledger-scroll overflow-x-auto"><table className="w-full whitespace-nowrap text-sm">
-        <thead className="bg-matte-black text-white"><tr>{["Date", "Type", ...dimensions.map((k) => labels[k]), "Gold balance", "Stone balance", "Cash balance", "Action"].map((l) => <th key={l} className="p-2 text-right">{l}</th>)}</tr></thead>
-        <tbody><tr className="border-b bg-gray-50"><td className="p-2">Opening</td><td></td>{dimensions.map((k) => <td key={k}></td>)}{dimensions.map((k) => <td key={k} className="text-right">{display(k, statement.opening[k])}</td>)}<td className="no-print"></td></tr>
+        <thead className="bg-matte-black text-white"><tr>{["Date", "Type", ...movementColumns.map(movementLabel), "Gold balance", "Stone balance", "Cash balance", "Action"].map((l) => <th key={l} className="p-2 text-right">{l}</th>)}</tr></thead>
+        <tbody><tr className="border-b bg-gray-50"><td className="p-2">Opening</td><td></td>{movementColumns.map((c) => <td key={movementLabel(c)}></td>)}{dimensions.map((k) => <td key={k} className="text-right">{display(k, statement.opening[k])}</td>)}<td className="no-print"></td></tr>
           {statement.entries.map((e) => <tr key={e._id} className="border-b">
             <td className="p-2">{dateText(e.date)}</td><td className="p-2">{e.type}</td>
-            {dimensions.map((k) => <td key={k} className="p-2 text-right">{display(k, e[k])}</td>)}
+            {movementColumns.map((c) => <td key={movementLabel(c)} className="p-2 text-right">{movement(e, c.key, c.direction) ? display(c.key, movement(e, c.key, c.direction)) : "—"}</td>)}
             {dimensions.map((k) => <td key={k} className="p-2 text-right">{display(k, e.balance[k])}</td>)}
             <td className="no-print p-2">{e.sourceType === "Manual" && <button className={button} onClick={() => setReversing(e._id)}>Reverse</button>}</td>
           </tr>)}
-          <tr className="bg-gray-50 font-semibold"><td className="p-2">Closing</td><td></td>{dimensions.map((k) => <td key={k} className="p-2 text-right">{display(k, statement.totals[k])}</td>)}
+          <tr className="bg-gray-50 font-semibold"><td className="p-2">Closing</td><td></td>{movementColumns.map((c) => <td key={movementLabel(c)} className="p-2 text-right">{display(c.key, movementTotal(statement.entries, c))}</td>)}
             {dimensions.map((k) => <td key={k} className="p-2 text-right">{display(k, statement.closing[k])}</td>)}<td className="no-print"></td></tr>
         </tbody></table></div>
     </section>}
