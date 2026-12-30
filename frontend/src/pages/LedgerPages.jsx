@@ -3,9 +3,9 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import api from "../utils/api";
 
-const dimensions = ["gold", "stone", "cash", "making"];
-const labels = { gold: "Fine gold", stone: "Stone amount", cash: "Cash", making: "Making charges" };
-const zero = () => ({ gold: 0, stone: 0, cash: 0, making: 0 });
+const dimensions = ["gold", "stone", "cash"];
+const labels = { gold: "Fine gold", stone: "Stone amount", cash: "Cash" };
+const zero = () => ({ gold: 0, stone: 0, cash: 0 });
 const money = (n) => "₹" + (Number(n || 0) / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const display = (key, n) => key === "gold" ? (Number(n || 0) / 1000).toFixed(3) + " g" : money(n);
 const today = () => {
@@ -132,7 +132,7 @@ export function LedgerDashboard() {
               <option value="">Select if applicable</option><option>Outright</option><option>Manufacturing</option>
             </select>
           </label>
-          <p className="text-sm text-gray-600">Already posted vouchers are skipped. Older outright purchase values may need a separate adjustment.</p>
+          <p className="text-sm text-gray-600">Already posted vouchers are skipped. Older outright purchase values may be incomplete.</p>
         </> : <p>{action === "close" ? "Posting in this financial year will be blocked." : "Posting in this financial year will be allowed."}</p>}
         <div className="flex justify-end gap-2"><button className={button} onClick={() => setAction("")}>Cancel</button>
           <button className={primary} disabled={busy || (action === "import" && (!from || !to))} onClick={run}>Confirm</button></div>
@@ -214,7 +214,7 @@ export function LedgerStatement({ type }) {
         <p>{type} ledger · {statement.account.name} · {yearLabel(year)}</p></div>
       <p className="mb-3 text-sm text-gray-600">Positive = receivable from party. Negative = payable to party.</p>
       <div className="ledger-scroll overflow-x-auto"><table className="w-full whitespace-nowrap text-sm">
-        <thead className="bg-matte-black text-white"><tr>{["Date", "Type / reference", ...dimensions.map((k) => labels[k]), "Gold balance", "Stone balance", "Cash balance", "Making balance", "Action"].map((l) => <th key={l} className="p-2 text-right">{l}</th>)}</tr></thead>
+        <thead className="bg-matte-black text-white"><tr>{["Date", "Type / reference", ...dimensions.map((k) => labels[k]), "Gold balance", "Stone balance", "Cash balance", "Action"].map((l) => <th key={l} className="p-2 text-right">{l}</th>)}</tr></thead>
         <tbody><tr className="border-b bg-gray-50"><td className="p-2">Opening</td><td></td>{dimensions.map((k) => <td key={k}></td>)}{dimensions.map((k) => <td key={k} className="text-right">{display(k, statement.opening[k])}</td>)}<td className="no-print"></td></tr>
           {statement.entries.map((e) => <tr key={e._id} className="border-b">
             <td className="p-2">{dateText(e.date)}</td><td className="p-2">{e.type}<div className="text-xs text-gray-500">{e.reference} {e.remarks}</div></td>
@@ -240,20 +240,28 @@ export function LedgerEntryForm({ opening = false }) {
   const [party, setParty] = useState(params.get("party") || "");
   const { accounts, loading } = useAccounts(partyType);
   const [date, setDate] = useState(today);
-  const [type, setType] = useState(opening ? "Opening balance" : "Adjustment");
+  const [type, setType] = useState(opening ? "Opening balance" : "Gold issued");
   const [reference, setReference] = useState("");
   const [remarks, setRemarks] = useState("");
-  const [amounts, setAmounts] = useState({ gold: "", stone: "", cash: "", making: "" });
+  const [amounts, setAmounts] = useState({ gold: "", stone: "", cash: "", grossWeight: "", stoneWeight: "", tagWeight: "", weight: "", percentage: "" });
   const [busy, setBusy] = useState(false);
-  const goldMovement = type === "Gold received" || type === "Gold issued";
-  const payment = type === "Payment received" || type === "Payment made";
-  const visibleDimensions = goldMovement ? ["gold", "stone"] : payment ? ["cash"] : type === "Making charges" ? ["making"] : dimensions;
+  const issued = type === "Gold issued";
+  const received = type === "Gold received";
+  const goldMovement = issued || received;
+  const visibleDimensions = issued ? ["grossWeight", "stoneWeight", "tagWeight", "percentage"] :
+    received ? ["weight", "percentage"] : type === "Payment received" ? ["cash"] : dimensions;
+  const inputLabels = { ...labels, grossWeight: "Gross weight (g)", stoneWeight: "Stone weight (g)",
+    tagWeight: "Tag less (g)", weight: "Weight (g)", percentage: "Percentage (%)" };
+  const net = Math.round((Number(issued ? amounts.grossWeight : amounts.weight) -
+    (issued ? Number(amounts.stoneWeight) + Number(amounts.tagWeight) : 0)) * 1000) / 1000;
+  const fine = Math.round(net * Number(amounts.percentage) * 10) / 1000;
   const submit = async (event) => {
     event.preventDefault();
-    if (!party || !dimensions.some((k) => Number(amounts[k]))) { toast.error("Select a party and enter at least one amount"); return; }
+    if (!party || !(goldMovement ? net > 0 && amounts.percentage !== "" : visibleDimensions.some((k) => Number(amounts[k])))) { toast.error("Select a party and complete the amounts"); return; }
     setBusy(true);
     try {
-      await api.post("/ledger/entries", { partyType, party, date, type, reference, remarks, ...amounts });
+      const values = Object.fromEntries(visibleDimensions.map((key) => [key, amounts[key]]));
+      await api.post("/ledger/entries", { partyType, party, date, type, reference, remarks, ...values });
       toast.success("Ledger entry posted");
       navigate("/ledger/" + (partyType === "Customer" ? "customers" : "factories") + "?party=" + party);
     } catch (e) { toast.error(errorMessage(e)); }
@@ -271,14 +279,18 @@ export function LedgerEntryForm({ opening = false }) {
           {accounts.map((a) => <option key={a.party} value={a.party}>{a.name}{a.phone ? " · " + a.phone : ""}</option>)}
         </select></label>
         <label>Date<input required type="date" className={field} value={date} onChange={(e) => setDate(e.target.value)} /></label>
-        <label>Entry type<select className={field} value={type} onChange={(e) => { setType(e.target.value); setAmounts({ gold: "", stone: "", cash: "", making: "" }); }}>
-          {(opening ? ["Opening balance"] : ["Adjustment", "Gold received", "Gold issued", "Payment received", "Payment made", "Making charges"]).map((v) => <option key={v}>{v}</option>)}
+        <label>Entry type<select className={field} value={type} onChange={(e) => { setType(e.target.value); setAmounts({}); }}>
+          {(opening ? ["Opening balance"] : ["Gold issued", "Gold received", "Payment received"]).map((v) => <option key={v}>{v}</option>)}
         </select></label>
       </div>
-      <p className="text-sm text-gray-600">{goldMovement || payment ? "Enter amounts as positive values. The entry type determines the direction." : "Enter positive amounts for receivables and negative amounts for payables."} Gold is fine weight in grams. Opening balances carry forward automatically.</p>
-      <div className="grid gap-4 sm:grid-cols-2">{visibleDimensions.map((k) => <label key={k}>{labels[k]} {k === "gold" ? "(g)" : "(₹)"}
-        <input type="number" step={k === "gold" ? "0.001" : "0.01"} className={field} value={amounts[k]} onChange={(e) => setAmounts({ ...amounts, [k]: e.target.value })} />
+      <p className="text-sm text-gray-600">{goldMovement || type === "Payment received" ? "Enter positive values. The entry type determines the direction." : "Enter positive values for receivables and negative values for payables."}</p>
+      <div className="grid gap-4 sm:grid-cols-2">{visibleDimensions.map((k) => <label key={k}>{inputLabels[k] + (goldMovement ? "" : k === "gold" ? " (g)" : " (₹)")}
+        <input type="number" required={goldMovement && ["grossWeight", "weight", "percentage"].includes(k)} min={goldMovement || type === "Payment received" ? 0 : undefined} max={k === "percentage" ? 100 : undefined} step={k === "percentage" || !goldMovement && k !== "gold" ? "0.01" : "0.001"} className={field} value={amounts[k] ?? ""} onChange={(e) => setAmounts({ ...amounts, [k]: e.target.value })} />
       </label>)}</div>
+      {goldMovement && <div className="grid grid-cols-2 gap-3">
+        {issued && <div className="rounded-lg bg-gray-50 p-3">Net weight <strong>{net.toFixed(3)} g</strong></div>}
+        <div className="rounded-lg bg-gray-50 p-3">Fine weight <strong>{fine.toFixed(3)} g</strong></div>
+      </div>}
       <label className="block">Reference<input className={field} value={reference} onChange={(e) => setReference(e.target.value)} /></label>
       <label className="block">Remarks<textarea required className={field} value={remarks} onChange={(e) => setRemarks(e.target.value)} /></label>
       <div className="flex justify-end gap-2"><Link to="/ledger" className={button}>Cancel</Link><button disabled={busy} className={primary}>Post entry</button></div>

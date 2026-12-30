@@ -27,7 +27,6 @@ export default function FactoryPurchaseCreatePage() {
   const [stoneLess, setStoneLess] = useState(true);
   const [settlementType, setSettlementType] = useState("Outright");
   const [purchaseValue, setPurchaseValue] = useState("");
-  const [makingCharges, setMakingCharges] = useState("");
   const [code, setCode] = useState("");
   const [items, setItems] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -63,7 +62,6 @@ export default function FactoryPurchaseCreatePage() {
         setStoneLess(voucher.stoneLess !== false);
         setSettlementType(voucher.settlementType || "Outright");
         setPurchaseValue(voucher.purchaseValue || "");
-        setMakingCharges(voucher.makingCharges || "");
         setItems(
           (voucher.items || []).map((item, index) => ({
             ...item,
@@ -180,7 +178,7 @@ export default function FactoryPurchaseCreatePage() {
     }
     setBusy(true);
     try {
-      const payload = { factoryId, voucherDate: date, stoneLess, items, settlementType, purchaseValue: settlementType === "Outright" ? Number(purchaseValue || 0) : 0, makingCharges: Number(makingCharges || 0) };
+      const payload = { factoryId, voucherDate: date, stoneLess, items, settlementType, purchaseValue: settlementType === "Outright" ? Number(purchaseValue || 0) : 0 };
       const { data } = savedDraftId
         ? await api.put(`/factory-purchases/${savedDraftId}/draft`, payload)
         : await api.post("/factory-purchases/drafts", payload);
@@ -292,10 +290,6 @@ export default function FactoryPurchaseCreatePage() {
             Purchase value excluding stone charges (₹)
             <input type="number" min="0" step="0.01" value={purchaseValue} onChange={(e) => setPurchaseValue(e.target.value)} className="mt-1 w-full rounded-lg border p-2.5" />
           </label>}
-          <label>
-            Making charges payable (₹)
-            <input type="number" min="0" step="0.01" value={makingCharges} onChange={(e) => setMakingCharges(e.target.value)} className="mt-1 w-full rounded-lg border p-2.5" />
-          </label>
         </div>
         {showFactory && (
           <form

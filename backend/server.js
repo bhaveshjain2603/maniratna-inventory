@@ -14,6 +14,7 @@ import stockAuditRoutes from './routes/stockAudits.js';
 import ledgerRoutes from './routes/ledger.js';
 import { removeTagBarcodeFields } from './utils/removeTagBarcodeFields.js';
 import { prefixExistingFactoryTags } from './utils/prefixExistingFactoryTags.js';
+import { removeMakingCharges } from './utils/removeMakingCharges.js';
 
 dotenv.config();
 
@@ -30,6 +31,7 @@ mongoose.connect(process.env.MONGODB_URI, {
   useUnifiedTopology: true,
 })
 .then(async () => {
+  await removeMakingCharges();
   await removeTagBarcodeFields();
   await prefixExistingFactoryTags();
   console.log('MongoDB connected');

@@ -7,6 +7,7 @@ import Voucher from '../models/Voucher.js';
 import FactoryVoucher from '../models/FactoryVoucher.js';
 import Purchase from '../models/FactoryPurchaseVoucher.js';
 import { financialYear, units, postEntry, postVoucher } from '../utils/ledgerPosting.js';
+import { fineWeightUnits, fineWeightFromUnits } from '../utils/fineWeight.js';
 
 const bad = (message) => Object.assign(new Error(message), { status: 400 });
 const respond = (res, error) => res.status(error.status || 409).json({ message: error.message || 'Ledger operation failed' });
@@ -16,8 +17,8 @@ const dateValue = (value) => {
   if (!value || Number.isNaN(new Date(value).getTime())) throw bad('Enter a valid date');
   return new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? value + 'T00:00:00+05:30' : value);
 };
-const dimensions = ['gold', 'stone', 'cash', 'making'];
-const zero = () => ({ gold: 0, stone: 0, cash: 0, making: 0 });
+const dimensions = ['gold', 'stone', 'cash'];
+const zero = () => ({ gold: 0, stone: 0, cash: 0 });
 const add = (a, b) => { for (const key of dimensions) a[key] += b[key] || 0; return a; };
 async function partyFor(type, id) {
   if (!['Customer', 'Factory'].includes(type) || !validId(id)) throw bad('Select a valid account');
@@ -42,7 +43,7 @@ export const accounts = async (req, res) => {
     ]);
     const sums = await LedgerEntry.aggregate([{ $match: { account: { $in: ledgerAccounts.map((a) => a._id) } } },
       { $group: { _id: '$account', gold: { $sum: '$gold' }, stone: { $sum: '$stone' },
-        cash: { $sum: '$cash' }, making: { $sum: '$making' }, lastDate: { $max: '$date' } } }]);
+        cash: { $sum: '$cash' }, lastDate: { $max: '$date' } } }]);
     const byParty = new Map(ledgerAccounts.map((a) => [`${a.partyType}:${a.party}`, a]));
     const byAccount = new Map(sums.map((s) => [String(s._id), s]));
     const result = [[customers, 'Customer'], [factories, 'Factory']].flatMap(([parties, partyType]) =>
@@ -87,15 +88,31 @@ export const manualEntry = async (req, res) => {
     const body = req.body;
     const info = await partyFor(body.partyType, body.party);
     const date = dateValue(body.date);
-    if (!['Opening balance', 'Gold received', 'Gold issued', 'Payment received', 'Payment made', 'Adjustment', 'Making charges'].includes(body.type))
+    if (!['Opening balance', 'Gold received', 'Gold issued', 'Payment received'].includes(body.type))
       throw bad('Select an entry type');
     if (!String(body.remarks || '').trim()) throw bad('Enter remarks');
     const amounts = Object.fromEntries(dimensions.map((key) => [key, units(body[key] || 0, key === 'gold' ? 1000 : 100)]));
+    let weights;
+    let percentage;
+    if (body.type === 'Gold issued' || body.type === 'Gold received') {
+      const issued = body.type === 'Gold issued';
+      const gross = Number(issued ? body.grossWeight : body.weight);
+      const stone = issued ? Number(body.stoneWeight || 0) : 0;
+      const tag = issued ? Number(body.tagWeight || 0) : 0;
+      percentage = Number(body.percentage);
+      if (![gross, stone, tag, percentage].every(Number.isFinite) || gross <= 0 || stone < 0 || tag < 0 ||
+        stone + tag > gross || body.percentage === '' || body.percentage == null || percentage < 0 || percentage > 100)
+        throw bad('Enter valid weights and a percentage from 0 to 100');
+      const net = Math.round(gross * 1000 - Math.round(stone * 1000) - Math.round(tag * 1000)) / 1000;
+      const fine = fineWeightFromUnits(fineWeightUnits(net, percentage));
+      weights = { gross: Math.round(gross * 1000) / 1000, stone: Math.round(stone * 1000) / 1000,
+        tag: Math.round(tag * 1000) / 1000, net, fine };
+      amounts.gold = (issued ? 1 : -1) * units(fine, 1000);
+    }
     const directional = {
       'Gold received': { keys: ['gold', 'stone'], sign: -1 },
       'Gold issued': { keys: ['gold', 'stone'], sign: 1 },
       'Payment received': { keys: ['cash'], sign: -1 },
-      'Payment made': { keys: ['cash'], sign: 1 },
     }[body.type];
     if (directional) {
       for (const key of dimensions) {
@@ -109,12 +126,12 @@ export const manualEntry = async (req, res) => {
       if (body.type === 'Opening balance') {
         const account = await LedgerAccount.findOne({ partyType: info.partyType, party: info.party }).session(session);
         if (account && await LedgerEntry.exists({ account: account._id, date: { $lte: date } }).session(session))
-          throw bad('This account already has entries. Carried balances are automatic; use an adjustment if needed.');
+          throw bad('This account already has entries. Carried balances are automatic.');
         if (await LedgerEntry.exists({ sourceKey: key }).session(session)) throw bad('Opening balance already exists');
       }
       return postEntry({
         ...info, date, type: body.type, reference: String(body.reference || '').trim(),
-        sourceKey: key, sourceType: 'Manual', ...amounts, remarks: String(body.remarks).trim(), createdBy: user(req),
+        sourceKey: key, sourceType: 'Manual', ...amounts, weights, percentage, remarks: String(body.remarks).trim(), createdBy: user(req),
       }, session);
     });
     res.status(201).json({ entry });

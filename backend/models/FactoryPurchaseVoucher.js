@@ -23,7 +23,6 @@ const schema = new mongoose.Schema({
   stoneLess: { type: Boolean, default: true },
   settlementType: { type: String, enum: ['Outright', 'Manufacturing'], default: 'Outright' },
   purchaseValue: { type: Number, min: 0, default: 0 },
-  makingCharges: { type: Number, min: 0, default: 0 },
   items: [itemSchema],
   totals: mongoose.Schema.Types.Mixed,
   status: { type: String, enum: ['Draft', 'Finalized'], default: 'Draft' },

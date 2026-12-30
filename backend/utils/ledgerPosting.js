@@ -56,7 +56,6 @@ export async function postVoucher(kind, voucher, user, session) {
     gold: goldSign * units(totals.totalFineWeight || 0, 1000),
     stone: moneySign * units(totals.totalStoneAmount || 0, 100),
     cash: purchase && settlementType === 'Outright' ? -units(voucher.purchaseValue || 0, 100) : 0,
-    making: purchase ? -units(voucher.makingCharges || 0, 100) : 0,
     weights: { gross: totals.totalGrossWeight, stone: totals.totalStoneWeight, net: totals.totalNetWeight, fine: totals.totalFineWeight },
     settlementType, createdBy: user,
   }, session);
@@ -70,7 +69,7 @@ export async function reverseSale(voucher, reason, user, session) {
     partyType: account.partyType, party: account.party, name: account.name,
     date: new Date(), type: 'Sales cancellation', reference: voucher.voucherNumber,
     sourceKey: `SalesReversal:${voucher._id}`, sourceId: voucher._id, sourceType: 'SalesReversal',
-    gold: -original.gold, stone: -original.stone, cash: -original.cash, making: -original.making,
+    gold: -original.gold, stone: -original.stone, cash: -original.cash,
     reversalOf: original._id, remarks: reason, createdBy: user,
   }, session);
 }

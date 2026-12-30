@@ -20,7 +20,7 @@ const entrySchema = new mongoose.Schema({
   gold: { type: Number, default: 0 },
   stone: { type: Number, default: 0 },
   cash: { type: Number, default: 0 },
-  making: { type: Number, default: 0 },
+  percentage: Number,
   weights: { type: mongoose.Schema.Types.Mixed },
   settlementType: String,
   remarks: { type: String, default: '' },

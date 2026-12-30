@@ -52,9 +52,7 @@ function totalsFor(items, stoneLess) {
 async function fields(body) {
   const settlementType = body.settlementType || 'Outright';
   const purchaseValue = Number(body.purchaseValue || 0);
-  const makingCharges = Number(body.makingCharges || 0);
-  if (!['Outright', 'Manufacturing'].includes(settlementType) || !Number.isFinite(purchaseValue) || purchaseValue < 0 ||
-    !Number.isFinite(makingCharges) || makingCharges < 0)
+  if (!['Outright', 'Manufacturing'].includes(settlementType) || !Number.isFinite(purchaseValue) || purchaseValue < 0)
     throw fail('Invalid purchase settlement');
   if (!validId(body.factoryId)) throw fail('Select a factory');
   const factory = await Factory.findById(body.factoryId);
@@ -63,7 +61,7 @@ async function fields(body) {
   if (!body.voucherDate || Number.isNaN(date.getTime())) throw fail('Enter a valid voucher date');
   const stoneLess = body.stoneLess !== false;
   const items = normalizeItems(body.items, stoneLess);
-  return { settlementType, purchaseValue, makingCharges, factory: factory._id, factorySnapshot: { name: factory.name, phone: factory.phone, address: factory.address },
+  return { settlementType, purchaseValue, factory: factory._id, factorySnapshot: { name: factory.name, phone: factory.phone, address: factory.address },
     voucherDate: date, stoneLess, items, totals: totalsFor(items, stoneLess) };
 }
 
