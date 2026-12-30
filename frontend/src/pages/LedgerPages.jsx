@@ -249,9 +249,10 @@ export function LedgerEntryForm({ opening = false }) {
     received ? ["weight", "percentage"] : type === "Payment received" ? ["cash"] : dimensions;
   const inputLabels = { ...labels, grossWeight: "Gross weight (g)", stoneWeight: "Stone weight (g)",
     tagWeight: "Tag less (g)", weight: "Weight (g)", percentage: "Percentage (%)" };
-  const net = Math.round((Number(issued ? amounts.grossWeight : amounts.weight) -
-    (issued ? Number(amounts.stoneWeight) + Number(amounts.tagWeight) : 0)) * 1000) / 1000;
-  const fine = Math.round(net * Number(amounts.percentage) * 10) / 1000;
+  const numeric = (value) => Number(value || 0);
+  const net = Math.round((numeric(issued ? amounts.grossWeight : amounts.weight) -
+    (issued ? numeric(amounts.stoneWeight) + numeric(amounts.tagWeight) : 0)) * 1000) / 1000;
+  const fine = Math.round(net * numeric(amounts.percentage) * 10) / 1000;
   const submit = async (event) => {
     event.preventDefault();
     if (!party || !(goldMovement ? net > 0 && amounts.percentage !== "" : visibleDimensions.some((k) => Number(amounts[k])))) { toast.error("Select a party and complete the amounts"); return; }
