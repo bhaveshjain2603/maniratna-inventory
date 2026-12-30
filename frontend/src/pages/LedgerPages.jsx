@@ -146,11 +146,11 @@ function exportExcel(statement) {
   const row = (cells) => "<Row>" + cells.map((v) => '<Cell><Data ss:Type="String">' + escape(v) + "</Data></Cell>").join("") + "</Row>";
   const rows = [
     ["MANIRATNA JEWELS", "Ledger statement"], [statement.account.name, yearLabel(statement.year)],
-    ["Date", "Type", "Reference", ...dimensions.map((k) => labels[k]), ...dimensions.map((k) => "Balance " + labels[k]), "Remarks"],
-    ["", "Opening balance", "", ...dimensions.map(() => ""), ...dimensions.map((k) => display(k, statement.opening[k]))],
-    ...statement.entries.map((e) => [dateText(e.date), e.type, e.reference, ...dimensions.map((k) => display(k, e[k])),
-      ...dimensions.map((k) => display(k, e.balance[k])), e.remarks]),
-    ["", "Closing balance", "", ...dimensions.map((k) => display(k, statement.totals[k])), ...dimensions.map((k) => display(k, statement.closing[k]))],
+    ["Date", "Type", ...dimensions.map((k) => labels[k]), ...dimensions.map((k) => "Balance " + labels[k])],
+    ["", "Opening balance", ...dimensions.map(() => ""), ...dimensions.map((k) => display(k, statement.opening[k]))],
+    ...statement.entries.map((e) => [dateText(e.date), e.type, ...dimensions.map((k) => display(k, e[k])),
+      ...dimensions.map((k) => display(k, e.balance[k]))]),
+    ["", "Closing balance", ...dimensions.map((k) => display(k, statement.totals[k])), ...dimensions.map((k) => display(k, statement.closing[k]))],
   ];
   const xml = '<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?>' +
     '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Ledger"><Table>' +
@@ -169,7 +169,6 @@ export function LedgerStatement({ type }) {
   const [loading, setLoading] = useState(false);
   const [revision, setRevision] = useState(0);
   const [reversing, setReversing] = useState(null);
-  const [reason, setReason] = useState("");
   useEffect(() => {
     let active = true;
     setStatement(null);
@@ -181,8 +180,8 @@ export function LedgerStatement({ type }) {
   }, [type, party, year, revision]);
   const reverse = async () => {
     try {
-      await api.post("/ledger/entries/" + reversing + "/reverse", { reason });
-      setReversing(null); setReason(""); setRevision((n) => n + 1); toast.success("Entry reversed");
+      await api.post("/ledger/entries/" + reversing + "/reverse");
+      setReversing(null); setRevision((n) => n + 1); toast.success("Entry reversed");
     } catch (e) { toast.error(errorMessage(e)); }
   };
   return <div className="mx-auto max-w-7xl space-y-5">
@@ -214,10 +213,10 @@ export function LedgerStatement({ type }) {
         <p>{type} ledger · {statement.account.name} · {yearLabel(year)}</p></div>
       <p className="mb-3 text-sm text-gray-600">Positive = receivable from party. Negative = payable to party.</p>
       <div className="ledger-scroll overflow-x-auto"><table className="w-full whitespace-nowrap text-sm">
-        <thead className="bg-matte-black text-white"><tr>{["Date", "Type / reference", ...dimensions.map((k) => labels[k]), "Gold balance", "Stone balance", "Cash balance", "Action"].map((l) => <th key={l} className="p-2 text-right">{l}</th>)}</tr></thead>
+        <thead className="bg-matte-black text-white"><tr>{["Date", "Type", ...dimensions.map((k) => labels[k]), "Gold balance", "Stone balance", "Cash balance", "Action"].map((l) => <th key={l} className="p-2 text-right">{l}</th>)}</tr></thead>
         <tbody><tr className="border-b bg-gray-50"><td className="p-2">Opening</td><td></td>{dimensions.map((k) => <td key={k}></td>)}{dimensions.map((k) => <td key={k} className="text-right">{display(k, statement.opening[k])}</td>)}<td className="no-print"></td></tr>
           {statement.entries.map((e) => <tr key={e._id} className="border-b">
-            <td className="p-2">{dateText(e.date)}</td><td className="p-2">{e.type}<div className="text-xs text-gray-500">{e.reference} {e.remarks}</div></td>
+            <td className="p-2">{dateText(e.date)}</td><td className="p-2">{e.type}</td>
             {dimensions.map((k) => <td key={k} className="p-2 text-right">{display(k, e[k])}</td>)}
             {dimensions.map((k) => <td key={k} className="p-2 text-right">{display(k, e.balance[k])}</td>)}
             <td className="no-print p-2">{e.sourceType === "Manual" && <button className={button} onClick={() => setReversing(e._id)}>Reverse</button>}</td>
@@ -227,8 +226,8 @@ export function LedgerStatement({ type }) {
         </tbody></table></div>
     </section>}
     {reversing && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"><div role="dialog" aria-modal="true" className={panel + " w-full max-w-md"}>
-      <h2 className="text-lg font-bold">Reverse manual entry</h2><label>Reason<input className={field} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
-      <div className="mt-3 flex justify-end gap-2"><button className={button} onClick={() => setReversing(null)}>Cancel</button><button className={primary} disabled={!reason.trim()} onClick={reverse}>Reverse</button></div>
+      <h2 className="text-lg font-bold">Reverse manual entry?</h2><p>A reversing entry will be added to the ledger.</p>
+      <div className="mt-3 flex justify-end gap-2"><button className={button} onClick={() => setReversing(null)}>Cancel</button><button className={primary} onClick={reverse}>Reverse</button></div>
     </div></div>}
   </div>;
 }
@@ -241,8 +240,6 @@ export function LedgerEntryForm({ opening = false }) {
   const { accounts, loading } = useAccounts(partyType);
   const [date, setDate] = useState(today);
   const [type, setType] = useState(opening ? "Opening balance" : "Gold issued");
-  const [reference, setReference] = useState("");
-  const [remarks, setRemarks] = useState("");
   const [amounts, setAmounts] = useState({ gold: "", stone: "", cash: "", grossWeight: "", stoneWeight: "", tagWeight: "", weight: "", percentage: "" });
   const [busy, setBusy] = useState(false);
   const issued = type === "Gold issued";
@@ -261,7 +258,7 @@ export function LedgerEntryForm({ opening = false }) {
     setBusy(true);
     try {
       const values = Object.fromEntries(visibleDimensions.map((key) => [key, amounts[key]]));
-      await api.post("/ledger/entries", { partyType, party, date, type, reference, remarks, ...values });
+      await api.post("/ledger/entries", { partyType, party, date, type, ...values });
       toast.success("Ledger entry posted");
       navigate("/ledger/" + (partyType === "Customer" ? "customers" : "factories") + "?party=" + party);
     } catch (e) { toast.error(errorMessage(e)); }
@@ -291,8 +288,6 @@ export function LedgerEntryForm({ opening = false }) {
         {issued && <div className="rounded-lg bg-gray-50 p-3">Net weight <strong>{net.toFixed(3)} g</strong></div>}
         <div className="rounded-lg bg-gray-50 p-3">Fine weight <strong>{fine.toFixed(3)} g</strong></div>
       </div>}
-      <label className="block">Reference<input className={field} value={reference} onChange={(e) => setReference(e.target.value)} /></label>
-      <label className="block">Remarks<textarea required className={field} value={remarks} onChange={(e) => setRemarks(e.target.value)} /></label>
       <div className="flex justify-end gap-2"><Link to="/ledger" className={button}>Cancel</Link><button disabled={busy} className={primary}>Post entry</button></div>
     </form>
   </div>;

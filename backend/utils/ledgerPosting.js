@@ -51,7 +51,6 @@ export async function postVoucher(kind, voucher, user, session) {
     party: customer ? voucher.customer : voucher.factory,
     name,
     date: voucher.voucherDate, type: kind + ' voucher',
-    reference: customer ? voucher.voucherNumber : voucher.factoryVoucherNumber,
     sourceKey: `${kind}:${voucher._id}`, sourceId: voucher._id, sourceType: kind,
     gold: goldSign * units(totals.totalFineWeight || 0, 1000),
     stone: moneySign * units(totals.totalStoneAmount || 0, 100),
@@ -67,9 +66,9 @@ export async function reverseSale(voucher, reason, user, session) {
   const account = await LedgerAccount.findById(original.account).session(session);
   await postEntry({
     partyType: account.partyType, party: account.party, name: account.name,
-    date: new Date(), type: 'Sales cancellation', reference: voucher.voucherNumber,
+    date: new Date(), type: 'Sales cancellation',
     sourceKey: `SalesReversal:${voucher._id}`, sourceId: voucher._id, sourceType: 'SalesReversal',
     gold: -original.gold, stone: -original.stone, cash: -original.cash,
-    reversalOf: original._id, remarks: reason, createdBy: user,
+    reversalOf: original._id, createdBy: user,
   }, session);
 }

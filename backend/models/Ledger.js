@@ -12,7 +12,6 @@ const entrySchema = new mongoose.Schema({
   date: { type: Date, required: true, index: true },
   year: { type: String, required: true, index: true },
   type: { type: String, required: true },
-  reference: { type: String, default: '' },
   sourceKey: { type: String, unique: true, required: true },
   sourceId: mongoose.Schema.Types.ObjectId,
   sourceType: String,
@@ -23,7 +22,6 @@ const entrySchema = new mongoose.Schema({
   percentage: Number,
   weights: { type: mongoose.Schema.Types.Mixed },
   settlementType: String,
-  remarks: { type: String, default: '' },
   reversalOf: { type: mongoose.Schema.Types.ObjectId, ref: 'LedgerEntry' },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
 }, { timestamps: true });

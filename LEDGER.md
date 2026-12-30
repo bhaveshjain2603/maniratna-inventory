@@ -9,7 +9,7 @@ Positive balances are receivable by Maniratna and negative balances are payable 
 - A finalized sales voucher increases the customer's fine-gold and stone receivables. Cancelling it creates a reversing entry.
 - A finalized factory return increases the factory's fine-gold and stone receivables.
 - A manufacturing purchase decreases the factory's fine-gold balance. An outright purchase decreases its cash balance by the entered purchase value. Both purchase types decrease the stone balance.
-- Drafts do not post. Manual entries can be reversed with a reason. Corrections remain visible in the statement.
+- Drafts do not post. Manual entries can be reversed. Corrections remain visible in the statement.
 
 These rules assume that factory returns represent gold recoverable from the factory and manufacturing purchases settle that gold. Confirm these conventions with your accountant before importing historical records. Purchase value excludes stone charges.
 

@@ -66,7 +66,8 @@ export const statement = async (req, res) => {
     const start = from ? dateValue(from) : new Date(`${fy}-04-01T00:00:00+05:30`);
     const end = to ? new Date(dateValue(to).getTime() + 86400000) : new Date(`${Number(fy) + 1}-04-01T00:00:00+05:30`);
     if (end <= start) throw bad('Invalid date range');
-    const entries = account ? await LedgerEntry.find({ account: account._id, date: { $lt: end } }).sort({ date: 1, _id: 1 }).lean() : [];
+    const entries = account ? await LedgerEntry.find({ account: account._id, date: { $lt: end } })
+      .select('-reference -remarks').sort({ date: 1, _id: 1 }).lean() : [];
     const opening = zero();
     const rows = [];
     for (const entry of entries) {
@@ -90,7 +91,6 @@ export const manualEntry = async (req, res) => {
     const date = dateValue(body.date);
     if (!['Opening balance', 'Gold received', 'Gold issued', 'Payment received'].includes(body.type))
       throw bad('Select an entry type');
-    if (!String(body.remarks || '').trim()) throw bad('Enter remarks');
     const amounts = Object.fromEntries(dimensions.map((key) => [key, units(body[key] || 0, key === 'gold' ? 1000 : 100)]));
     let weights;
     let percentage;
@@ -130,8 +130,8 @@ export const manualEntry = async (req, res) => {
         if (await LedgerEntry.exists({ sourceKey: key }).session(session)) throw bad('Opening balance already exists');
       }
       return postEntry({
-        ...info, date, type: body.type, reference: String(body.reference || '').trim(),
-        sourceKey: key, sourceType: 'Manual', ...amounts, weights, percentage, remarks: String(body.remarks).trim(), createdBy: user(req),
+        ...info, date, type: body.type,
+        sourceKey: key, sourceType: 'Manual', ...amounts, weights, percentage, createdBy: user(req),
       }, session);
     });
     res.status(201).json({ entry });
@@ -140,7 +140,7 @@ export const manualEntry = async (req, res) => {
 
 export const reverseEntry = async (req, res) => {
   try {
-    if (!validId(req.params.id) || !String(req.body.reason || '').trim()) throw bad('Enter a reversal reason');
+    if (!validId(req.params.id)) throw bad('Invalid entry ID');
     const entry = await inTransaction(async (session) => {
       const original = await LedgerEntry.findById(req.params.id).session(session);
       if (!original || original.sourceType !== 'Manual' || original.reversalOf) throw bad('Only original manual entries can be reversed here');
@@ -148,10 +148,10 @@ export const reverseEntry = async (req, res) => {
         throw bad('This entry has already been reversed');
       const account = await LedgerAccount.findById(original.account).session(session);
       return postEntry({ partyType: account.partyType, party: account.party, name: account.name,
-        date: new Date(), type: 'Manual reversal', reference: original.reference, sourceKey: `ManualReversal:${original._id}`,
+        date: new Date(), type: 'Manual reversal', sourceKey: `ManualReversal:${original._id}`,
         sourceType: 'ManualReversal', reversalOf: original._id,
         ...Object.fromEntries(dimensions.map((key) => [key, -original[key]])),
-        remarks: String(req.body.reason).trim(), createdBy: user(req) }, session);
+        createdBy: user(req) }, session);
     });
     res.json({ entry });
   } catch (error) { respond(res, error); }
