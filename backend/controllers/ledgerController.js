@@ -19,6 +19,8 @@ const dateValue = (value) => {
 };
 const dimensions = ['gold', 'stone', 'cash'];
 const zero = () => ({ gold: 0, stone: 0, cash: 0 });
+// Stored postings use receivables as positive. Present balances in inventory convention.
+const inventoryBalance = (value) => Object.fromEntries(dimensions.map((key) => [key, -(value[key] || 0) || 0]));
 const add = (a, b) => { for (const key of dimensions) a[key] += b[key] || 0; return a; };
 async function partyFor(type, id) {
   if (!['Customer', 'Factory'].includes(type) || !validId(id)) throw bad('Select a valid account');
@@ -50,7 +52,7 @@ export const accounts = async (req, res) => {
       parties.map((p) => {
         const a = byParty.get(`${partyType}:${p._id}`);
         return { party: p._id, partyType, name: p.name, phone: p.phone, account: a?._id,
-          balance: byAccount.get(String(a?._id)) || zero() };
+          balance: inventoryBalance(byAccount.get(String(a?._id)) || zero()) };
       }));
     res.json({ accounts: result });
   } catch (error) { respond(res, error); }
@@ -78,9 +80,10 @@ export const statement = async (req, res) => {
     const totals = zero();
     const lines = rows.map((entry) => {
       add(balance, entry); add(totals, entry);
-      return { ...entry, balance: { ...balance } };
+      return { ...entry, ...inventoryBalance(entry), balance: inventoryBalance(balance) };
     });
-    res.json({ account: { ...info, id: account?._id }, year: fy, opening, totals, closing: balance, entries: lines });
+    res.json({ account: { ...info, id: account?._id }, year: fy, opening: inventoryBalance(opening),
+      totals: inventoryBalance(totals), closing: inventoryBalance(balance), entries: lines });
   } catch (error) { respond(res, error); }
 };
 
@@ -92,6 +95,9 @@ export const manualEntry = async (req, res) => {
     if (!['Opening balance', 'Gold received', 'Gold issued', 'Payment received'].includes(body.type))
       throw bad('Select an entry type');
     const amounts = Object.fromEntries(dimensions.map((key) => [key, units(body[key] || 0, key === 'gold' ? 1000 : 100)]));
+    if (body.type === 'Opening balance') {
+      for (const key of dimensions) amounts[key] = -amounts[key];
+    }
     let weights;
     let percentage;
     if (body.type === 'Gold issued' || body.type === 'Gold received') {

@@ -4,7 +4,7 @@ Open **Ledger** in the sidebar for customer and factory balances. Select a party
 
 ## Posting rules
 
-Positive balances are receivable by Maniratna and negative balances are payable to the party. Gold is fine weight in grams. Stone amounts and cash are separate rupee balances.
+Displayed balances are positive when payable to the party and negative when receivable from the party. Gold is fine weight in grams. Stone amounts and cash are separate rupee balances.
 
 - A finalized sales voucher increases the customer's fine-gold and stone receivables. Cancelling it creates a reversing entry.
 - A finalized factory return increases the factory's fine-gold and stone receivables.

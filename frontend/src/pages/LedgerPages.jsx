@@ -60,7 +60,7 @@ export function LedgerDashboard() {
   const [busy, setBusy] = useState(false);
   useEffect(() => { api.get("/ledger/periods").then(({ data }) => setPeriods(data.periods)).catch((e) => toast.error(errorMessage(e))); }, []);
   const totals = accounts.reduce((sum, a) => {
-    dimensions.forEach((k) => { sum.receivable[k] += Math.max(0, a.balance[k] || 0); sum.payable[k] += Math.max(0, -(a.balance[k] || 0)); });
+    dimensions.forEach((k) => { sum.receivable[k] += Math.max(0, -(a.balance[k] || 0)); sum.payable[k] += Math.max(0, a.balance[k] || 0); });
     return sum;
   }, { receivable: zero(), payable: zero() });
   const run = async () => {
@@ -211,7 +211,7 @@ export function LedgerStatement({ type }) {
     {statement && <section id="ledger-print" className={panel}>
       <div className="mb-4 text-center"><h2 className="text-xl font-bold">MANIRATNA JEWELS</h2>
         <p>{type} ledger · {statement.account.name} · {yearLabel(year)}</p></div>
-      <p className="mb-3 text-sm text-gray-600">Positive = receivable from party. Negative = payable to party.</p>
+      <p className="mb-3 text-sm text-gray-600">Positive = payable to party. Negative = receivable from party.</p>
       <div className="ledger-scroll overflow-x-auto"><table className="w-full whitespace-nowrap text-sm">
         <thead className="bg-matte-black text-white"><tr>{["Date", "Type", ...dimensions.map((k) => labels[k]), "Gold balance", "Stone balance", "Cash balance", "Action"].map((l) => <th key={l} className="p-2 text-right">{l}</th>)}</tr></thead>
         <tbody><tr className="border-b bg-gray-50"><td className="p-2">Opening</td><td></td>{dimensions.map((k) => <td key={k}></td>)}{dimensions.map((k) => <td key={k} className="text-right">{display(k, statement.opening[k])}</td>)}<td className="no-print"></td></tr>
@@ -281,7 +281,7 @@ export function LedgerEntryForm({ opening = false }) {
           {(opening ? ["Opening balance"] : ["Gold issued", "Gold received", "Payment received"]).map((v) => <option key={v}>{v}</option>)}
         </select></label>
       </div>
-      <p className="text-sm text-gray-600">{goldMovement || type === "Payment received" ? "Enter positive values. The entry type determines the direction." : "Enter positive values for receivables and negative values for payables."}</p>
+      <p className="text-sm text-gray-600">{goldMovement || type === "Payment received" ? "Enter positive values. The entry type determines the direction." : "Enter positive values for payables and negative values for receivables."}</p>
       <div className="grid gap-4 sm:grid-cols-2">{visibleDimensions.map((k) => <label key={k}>{inputLabels[k] + (goldMovement ? "" : k === "gold" ? " (g)" : " (₹)")}
         <input type="number" required={goldMovement && ["grossWeight", "weight", "percentage"].includes(k)} min={goldMovement || type === "Payment received" ? 0 : undefined} max={k === "percentage" ? 100 : undefined} step={k === "percentage" || !goldMovement && k !== "gold" ? "0.01" : "0.001"} className={field} value={amounts[k] ?? ""} onChange={(e) => setAmounts({ ...amounts, [k]: e.target.value })} />
       </label>)}</div>
