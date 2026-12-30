@@ -6,6 +6,7 @@ import Product from '../models/Product.js';
 import Transaction from '../models/Transaction.js';
 import { exactFactoryTag, numberedInventoryIds } from '../utils/factoryTag.js';
 import { fineWeightFromUnits, fineWeightUnits } from '../utils/fineWeight.js';
+import { postVoucher } from '../utils/ledgerPosting.js';
 
 const categoryValues = Product.schema.path('category').enumValues;
 const round = (n, digits = 3) => Number(Number(n).toFixed(digits));
@@ -49,6 +50,12 @@ function totalsFor(items, stoneLess) {
 }
 
 async function fields(body) {
+  const settlementType = body.settlementType || 'Outright';
+  const purchaseValue = Number(body.purchaseValue || 0);
+  const makingCharges = Number(body.makingCharges || 0);
+  if (!['Outright', 'Manufacturing'].includes(settlementType) || !Number.isFinite(purchaseValue) || purchaseValue < 0 ||
+    !Number.isFinite(makingCharges) || makingCharges < 0)
+    throw fail('Invalid purchase settlement');
   if (!validId(body.factoryId)) throw fail('Select a factory');
   const factory = await Factory.findById(body.factoryId);
   if (!factory) throw fail('Factory not found');
@@ -56,7 +63,7 @@ async function fields(body) {
   if (!body.voucherDate || Number.isNaN(date.getTime())) throw fail('Enter a valid voucher date');
   const stoneLess = body.stoneLess !== false;
   const items = normalizeItems(body.items, stoneLess);
-  return { factory: factory._id, factorySnapshot: { name: factory.name, phone: factory.phone, address: factory.address },
+  return { settlementType, purchaseValue, makingCharges, factory: factory._id, factorySnapshot: { name: factory.name, phone: factory.phone, address: factory.address },
     voucherDate: date, stoneLess, items, totals: totalsFor(items, stoneLess) };
 }
 
@@ -194,6 +201,7 @@ export const finalize = async (req, res) => {
           voucher.status = 'Finalized';
           voucher.finalizedAt = new Date();
           result = await voucher.save({ session });
+          await postVoucher('Purchase', result, userId(req), session);
         });
         break;
       } catch (error) {

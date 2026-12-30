@@ -11,6 +11,7 @@ import voucherRoutes from './routes/vouchers.js';
 import factoryVoucherRoutes from './routes/factoryVouchers.js';
 import factoryPurchaseRoutes from './routes/factoryPurchases.js';
 import stockAuditRoutes from './routes/stockAudits.js';
+import ledgerRoutes from './routes/ledger.js';
 import { removeTagBarcodeFields } from './utils/removeTagBarcodeFields.js';
 import { prefixExistingFactoryTags } from './utils/prefixExistingFactoryTags.js';
 
@@ -45,6 +46,7 @@ app.use('/api/vouchers', voucherRoutes);
 app.use('/api/factory-vouchers', factoryVoucherRoutes);
 app.use('/api/factory-purchases', factoryPurchaseRoutes);
 app.use('/api/stock-audits', stockAuditRoutes);
+app.use('/api/ledger', ledgerRoutes);
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {

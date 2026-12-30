@@ -17,6 +17,7 @@ import {
   ShoppingBag as PurchaseIcon,
   AssignmentReturn as ReturnIcon,
   FactCheck as AuditIcon,
+  AccountBalance as LedgerIcon,
 } from '@mui/icons-material';
 
 const Layout = () => {
@@ -61,6 +62,7 @@ const Layout = () => {
     { label: 'Voucher', icon: <VoucherIcon />, path: '/vouchers' },
     { label: 'Factory', icon: <FactoryIcon />, path: '/factory' },
     { label: 'Stock Audit', icon: <AuditIcon />, path: '/stock-audits' },
+    { label: 'Ledger', icon: <LedgerIcon />, path: '/ledger' },
     { label: 'Reports', icon: <AssessmentIcon />, path: '/reports' },
   ];
 

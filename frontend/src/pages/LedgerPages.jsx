@@ -1,0 +1,287 @@
+import React, { useEffect, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import toast from "react-hot-toast";
+import api from "../utils/api";
+
+const dimensions = ["gold", "stone", "cash", "making"];
+const labels = { gold: "Fine gold", stone: "Stone amount", cash: "Cash", making: "Making charges" };
+const zero = () => ({ gold: 0, stone: 0, cash: 0, making: 0 });
+const money = (n) => "₹" + (Number(n || 0) / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const display = (key, n) => key === "gold" ? (Number(n || 0) / 1000).toFixed(3) + " g" : money(n);
+const today = () => {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const part = (key) => parts.find((p) => p.type === key).value;
+  return [part("year"), part("month"), part("day")].join("-");
+};
+const currentYear = () => {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", year: "numeric", month: "numeric" }).formatToParts(new Date());
+  const year = Number(parts.find((p) => p.type === "year").value);
+  const month = Number(parts.find((p) => p.type === "month").value);
+  return year - (month < 4 ? 1 : 0);
+};
+const yearLabel = (year) => year + "–" + String(Number(year) + 1).slice(-2);
+const panel = "rounded-xl bg-white p-4 shadow-sm sm:p-5";
+const field = "mt-1 w-full rounded-lg border border-gray-300 bg-white p-2.5";
+const button = "rounded-lg border border-gray-300 px-4 py-2 hover:bg-gray-100 disabled:opacity-50";
+const primary = "rounded-lg bg-matte-black px-4 py-2 text-white disabled:opacity-50";
+const errorMessage = (e) => e.response?.data?.message || "Unable to complete the ledger request";
+const dateText = (date) => new Date(date).toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" });
+
+function Header({ title, children }) {
+  return <header className="flex flex-wrap items-center justify-between gap-3">
+    <div><Link to="/ledger" className="text-sm text-gray-500">Ledger</Link><h1 className="text-2xl font-bold sm:text-3xl">{title}</h1></div>
+    <div className="flex flex-wrap gap-2">{children}</div>
+  </header>;
+}
+
+function useAccounts(type, revision = 0) {
+  const [accounts, setAccounts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    api.get("/ledger/accounts", { params: { type } }).then(({ data }) => {
+      if (active) setAccounts(data.accounts);
+    }).catch((e) => active && toast.error(errorMessage(e))).finally(() => active && setLoading(false));
+    return () => { active = false; };
+  }, [type, revision]);
+  return { accounts, loading };
+}
+
+export function LedgerDashboard() {
+  const [revision, setRevision] = useState(0);
+  const { accounts, loading } = useAccounts(undefined, revision);
+  const [periods, setPeriods] = useState([]);
+  const [year, setYear] = useState(String(currentYear()));
+  const [action, setAction] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [legacyType, setLegacyType] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api.get("/ledger/periods").then(({ data }) => setPeriods(data.periods)).catch((e) => toast.error(errorMessage(e))); }, []);
+  const totals = accounts.reduce((sum, a) => {
+    dimensions.forEach((k) => { sum.receivable[k] += Math.max(0, a.balance[k] || 0); sum.payable[k] += Math.max(0, -(a.balance[k] || 0)); });
+    return sum;
+  }, { receivable: zero(), payable: zero() });
+  const run = async () => {
+    setBusy(true);
+    try {
+      if (action === "import") {
+        const { data } = await api.post("/ledger/import", { from, to, legacyPurchaseType: legacyType });
+        toast.success(data.imported + " vouchers posted");
+        if (data.missingParty) toast.error(data.missingParty + " vouchers skipped because their party is missing");
+        setRevision((n) => n + 1);
+      } else {
+        const closed = action === "close";
+        await api.put("/ledger/periods/" + year, { closed });
+        const { data } = await api.get("/ledger/periods");
+        setPeriods(data.periods);
+        toast.success(closed ? "Financial year closed" : "Financial year reopened");
+      }
+      setAction("");
+    } catch (e) { toast.error(errorMessage(e)); }
+    finally { setBusy(false); }
+  };
+  return <div className="mx-auto max-w-7xl space-y-5">
+    <Header title="Ledger dashboard">
+      <Link className={primary} to="/ledger/entries">Add entry</Link>
+      <Link className={button} to="/ledger/opening">Opening balance</Link>
+    </Header>
+    {["receivable", "payable"].map((side) => <section key={side} className={panel}>
+      <h2 className="mb-3 text-lg font-semibold">{side === "receivable" ? "Receivable from parties" : "Payable to parties"}</h2>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{dimensions.map((k) => <div key={k} className="rounded-lg bg-gray-50 p-3">
+        <p className="text-sm text-gray-600">{labels[k]}</p><strong>{display(k, totals[side][k])}</strong>
+      </div>)}</div>
+    </section>)}
+    <section className={panel}>
+      <h2 className="mb-3 text-lg font-semibold">Party ledgers</h2>
+      <div className="flex flex-wrap gap-3">
+        <Link className={button} to="/ledger/customers">Customer ledger</Link>
+        <Link className={button} to="/ledger/factories">Factory ledger</Link>
+      </div>
+      {loading ? <p className="mt-4">Loading accounts…</p> : <div className="mt-4 overflow-x-auto">
+        <table className="w-full text-sm"><thead className="bg-matte-black text-white"><tr>
+          {["Party", "Type", ...dimensions.map((k) => labels[k]), "Statement"].map((l) => <th key={l} className="p-3 text-left">{l}</th>)}
+        </tr></thead><tbody>{accounts.filter((a) => a.account).map((a) => <tr key={a.partyType + a.party} className="border-b">
+          <td className="p-3">{a.name}</td><td>{a.partyType}</td>
+          {dimensions.map((k) => <td key={k} className="px-3">{display(k, a.balance[k])}</td>)}
+          <td><Link className="text-amber-700 underline" to={"/ledger/" + (a.partyType === "Customer" ? "customers" : "factories") + "?party=" + a.party}>View</Link></td>
+        </tr>)}</tbody></table>
+        {!accounts.some((a) => a.account) && <p className="p-4 text-gray-500">No ledger postings yet.</p>}
+      </div>}
+    </section>
+    <section className={panel}>
+      <h2 className="text-lg font-semibold">Financial years and historical entries</h2>
+      <p className="my-2 text-sm text-gray-600">Import finalized vouchers once for a date range. Check opening balances and settlement types before importing.</p>
+      <div className="flex flex-wrap items-end gap-3">
+        <label>Financial year starting<input className={field} type="number" value={year} onChange={(e) => setYear(e.target.value)} /></label>
+        <button className={button} onClick={() => setAction(periods.find((p) => p.year === year)?.closed ? "open" : "close")}>
+          {periods.find((p) => p.year === year)?.closed ? "Reopen year" : "Close year"}
+        </button>
+        <button className={button} onClick={() => setAction("import")}>Import vouchers</button>
+      </div>
+    </section>
+    {action && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+      <div role="dialog" aria-modal="true" className={panel + " w-full max-w-md space-y-3"}>
+        <h2 className="text-xl font-bold">{action === "import" ? "Import historical vouchers" : (action === "close" ? "Close " : "Reopen ") + yearLabel(year)}</h2>
+        {action === "import" ? <>
+          <label className="block">From<input type="date" className={field} value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+          <label className="block">To<input type="date" className={field} value={to} onChange={(e) => setTo(e.target.value)} /></label>
+          <label className="block">Settlement for older purchases without a type
+            <select className={field} value={legacyType} onChange={(e) => setLegacyType(e.target.value)}>
+              <option value="">Select if applicable</option><option>Outright</option><option>Manufacturing</option>
+            </select>
+          </label>
+          <p className="text-sm text-gray-600">Already posted vouchers are skipped. Older outright purchase values may need a separate adjustment.</p>
+        </> : <p>{action === "close" ? "Posting in this financial year will be blocked." : "Posting in this financial year will be allowed."}</p>}
+        <div className="flex justify-end gap-2"><button className={button} onClick={() => setAction("")}>Cancel</button>
+          <button className={primary} disabled={busy || (action === "import" && (!from || !to))} onClick={run}>Confirm</button></div>
+      </div>
+    </div>}
+  </div>;
+}
+
+function exportExcel(statement) {
+  const escape = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const row = (cells) => "<Row>" + cells.map((v) => '<Cell><Data ss:Type="String">' + escape(v) + "</Data></Cell>").join("") + "</Row>";
+  const rows = [
+    ["MANIRATNA JEWELS", "Ledger statement"], [statement.account.name, yearLabel(statement.year)],
+    ["Date", "Type", "Reference", ...dimensions.map((k) => labels[k]), ...dimensions.map((k) => "Balance " + labels[k]), "Remarks"],
+    ["", "Opening balance", "", ...dimensions.map(() => ""), ...dimensions.map((k) => display(k, statement.opening[k]))],
+    ...statement.entries.map((e) => [dateText(e.date), e.type, e.reference, ...dimensions.map((k) => display(k, e[k])),
+      ...dimensions.map((k) => display(k, e.balance[k])), e.remarks]),
+    ["", "Closing balance", "", ...dimensions.map((k) => display(k, statement.totals[k])), ...dimensions.map((k) => display(k, statement.closing[k]))],
+  ];
+  const xml = '<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?>' +
+    '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Ledger"><Table>' +
+    rows.map(row).join("") + "</Table></Worksheet></Workbook>";
+  const url = URL.createObjectURL(new Blob([xml], { type: "application/vnd.ms-excel" }));
+  const a = document.createElement("a"); a.href = url; a.download = "Ledger-" + statement.account.name.replace(/[^a-z0-9_-]/gi, "_") + ".xls"; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function LedgerStatement({ type }) {
+  const { accounts } = useAccounts(type);
+  const [params, setParams] = useSearchParams();
+  const party = params.get("party") || "";
+  const [year, setYear] = useState(String(currentYear()));
+  const [statement, setStatement] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [reversing, setReversing] = useState(null);
+  const [reason, setReason] = useState("");
+  useEffect(() => {
+    let active = true;
+    setStatement(null);
+    if (!party) { setLoading(false); return undefined; }
+    setLoading(true);
+    api.get("/ledger/statement", { params: { type, party, year } }).then(({ data }) => active && setStatement(data))
+      .catch((e) => active && toast.error(errorMessage(e))).finally(() => active && setLoading(false));
+    return () => { active = false; };
+  }, [type, party, year, revision]);
+  const reverse = async () => {
+    try {
+      await api.post("/ledger/entries/" + reversing + "/reverse", { reason });
+      setReversing(null); setReason(""); setRevision((n) => n + 1); toast.success("Entry reversed");
+    } catch (e) { toast.error(errorMessage(e)); }
+  };
+  return <div className="mx-auto max-w-7xl space-y-5">
+    <style>{`@media print {
+      body * { visibility: hidden; }
+      #ledger-print, #ledger-print * { visibility: visible; }
+      #ledger-print { position: absolute; left: 0; top: 0; width: 100%; box-shadow: none; }
+      #ledger-print .ledger-scroll { overflow: visible !important; }
+      #ledger-print .no-print { display: none !important; }
+      #ledger-print table { font-size: 9pt; }
+      body:has(#ledger-print) *:has(#ledger-print) { overflow: visible !important; height: auto !important; position: static !important; display: block !important; }
+    }`}</style>
+    <Header title={type + " ledger"}>
+      <Link className={button} to={"/ledger/entries?type=" + type + "&party=" + party}>Add entry</Link>
+      <button className={button} disabled={!statement} onClick={() => window.print()}>Print / PDF</button>
+      <button className={button} disabled={!statement} onClick={() => exportExcel(statement)}>Excel</button>
+    </Header>
+    <section className={panel + " grid gap-4 sm:grid-cols-2"}>
+      <label>Account<select className={field} value={party} onChange={(e) => setParams(e.target.value ? { party: e.target.value } : {})}>
+        <option value="">Select {type.toLowerCase()}</option>{accounts.map((a) => <option key={a.party} value={a.party}>{a.name}{a.phone ? " · " + a.phone : ""}</option>)}
+      </select></label>
+      <label>Financial year<select className={field} value={year} onChange={(e) => setYear(e.target.value)}>
+        {Array.from(new Set([Number(year), ...Array.from({ length: 12 }, (_, i) => currentYear() + 1 - i)])).sort((a, b) => b - a).map((y) => <option key={y} value={y}>{yearLabel(y)}</option>)}
+      </select></label>
+    </section>
+    {loading && <p>Loading statement…</p>}
+    {statement && <section id="ledger-print" className={panel}>
+      <div className="mb-4 text-center"><h2 className="text-xl font-bold">MANIRATNA JEWELS</h2>
+        <p>{type} ledger · {statement.account.name} · {yearLabel(year)}</p></div>
+      <p className="mb-3 text-sm text-gray-600">Positive = receivable from party. Negative = payable to party.</p>
+      <div className="ledger-scroll overflow-x-auto"><table className="w-full whitespace-nowrap text-sm">
+        <thead className="bg-matte-black text-white"><tr>{["Date", "Type / reference", ...dimensions.map((k) => labels[k]), "Gold balance", "Stone balance", "Cash balance", "Making balance", "Action"].map((l) => <th key={l} className="p-2 text-right">{l}</th>)}</tr></thead>
+        <tbody><tr className="border-b bg-gray-50"><td className="p-2">Opening</td><td></td>{dimensions.map((k) => <td key={k}></td>)}{dimensions.map((k) => <td key={k} className="text-right">{display(k, statement.opening[k])}</td>)}<td className="no-print"></td></tr>
+          {statement.entries.map((e) => <tr key={e._id} className="border-b">
+            <td className="p-2">{dateText(e.date)}</td><td className="p-2">{e.type}<div className="text-xs text-gray-500">{e.reference} {e.remarks}</div></td>
+            {dimensions.map((k) => <td key={k} className="p-2 text-right">{display(k, e[k])}</td>)}
+            {dimensions.map((k) => <td key={k} className="p-2 text-right">{display(k, e.balance[k])}</td>)}
+            <td className="no-print p-2">{e.sourceType === "Manual" && <button className={button} onClick={() => setReversing(e._id)}>Reverse</button>}</td>
+          </tr>)}
+          <tr className="bg-gray-50 font-semibold"><td className="p-2">Closing</td><td></td>{dimensions.map((k) => <td key={k} className="p-2 text-right">{display(k, statement.totals[k])}</td>)}
+            {dimensions.map((k) => <td key={k} className="p-2 text-right">{display(k, statement.closing[k])}</td>)}<td className="no-print"></td></tr>
+        </tbody></table></div>
+    </section>}
+    {reversing && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"><div role="dialog" aria-modal="true" className={panel + " w-full max-w-md"}>
+      <h2 className="text-lg font-bold">Reverse manual entry</h2><label>Reason<input className={field} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+      <div className="mt-3 flex justify-end gap-2"><button className={button} onClick={() => setReversing(null)}>Cancel</button><button className={primary} disabled={!reason.trim()} onClick={reverse}>Reverse</button></div>
+    </div></div>}
+  </div>;
+}
+
+export function LedgerEntryForm({ opening = false }) {
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const [partyType, setPartyType] = useState(params.get("type") === "Factory" ? "Factory" : "Customer");
+  const [party, setParty] = useState(params.get("party") || "");
+  const { accounts, loading } = useAccounts(partyType);
+  const [date, setDate] = useState(today);
+  const [type, setType] = useState(opening ? "Opening balance" : "Adjustment");
+  const [reference, setReference] = useState("");
+  const [remarks, setRemarks] = useState("");
+  const [amounts, setAmounts] = useState({ gold: "", stone: "", cash: "", making: "" });
+  const [busy, setBusy] = useState(false);
+  const goldMovement = type === "Gold received" || type === "Gold issued";
+  const payment = type === "Payment received" || type === "Payment made";
+  const visibleDimensions = goldMovement ? ["gold", "stone"] : payment ? ["cash"] : type === "Making charges" ? ["making"] : dimensions;
+  const submit = async (event) => {
+    event.preventDefault();
+    if (!party || !dimensions.some((k) => Number(amounts[k]))) { toast.error("Select a party and enter at least one amount"); return; }
+    setBusy(true);
+    try {
+      await api.post("/ledger/entries", { partyType, party, date, type, reference, remarks, ...amounts });
+      toast.success("Ledger entry posted");
+      navigate("/ledger/" + (partyType === "Customer" ? "customers" : "factories") + "?party=" + party);
+    } catch (e) { toast.error(errorMessage(e)); }
+    finally { setBusy(false); }
+  };
+  return <div className="mx-auto max-w-3xl space-y-5">
+    <Header title={opening ? "Opening balance" : "Add ledger entry"} />
+    <form onSubmit={submit} className={panel + " space-y-4"}>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label>Party type<select className={field} value={partyType} onChange={(e) => { setPartyType(e.target.value); setParty(""); }}>
+          <option>Customer</option><option>Factory</option>
+        </select></label>
+        <label>Account<select required className={field} value={party} onChange={(e) => setParty(e.target.value)}>
+          <option value="">{loading ? "Loading…" : "Select account"}</option>
+          {accounts.map((a) => <option key={a.party} value={a.party}>{a.name}{a.phone ? " · " + a.phone : ""}</option>)}
+        </select></label>
+        <label>Date<input required type="date" className={field} value={date} onChange={(e) => setDate(e.target.value)} /></label>
+        <label>Entry type<select className={field} value={type} onChange={(e) => { setType(e.target.value); setAmounts({ gold: "", stone: "", cash: "", making: "" }); }}>
+          {(opening ? ["Opening balance"] : ["Adjustment", "Gold received", "Gold issued", "Payment received", "Payment made", "Making charges"]).map((v) => <option key={v}>{v}</option>)}
+        </select></label>
+      </div>
+      <p className="text-sm text-gray-600">{goldMovement || payment ? "Enter amounts as positive values. The entry type determines the direction." : "Enter positive amounts for receivables and negative amounts for payables."} Gold is fine weight in grams. Opening balances carry forward automatically.</p>
+      <div className="grid gap-4 sm:grid-cols-2">{visibleDimensions.map((k) => <label key={k}>{labels[k]} {k === "gold" ? "(g)" : "(₹)"}
+        <input type="number" step={k === "gold" ? "0.001" : "0.01"} className={field} value={amounts[k]} onChange={(e) => setAmounts({ ...amounts, [k]: e.target.value })} />
+      </label>)}</div>
+      <label className="block">Reference<input className={field} value={reference} onChange={(e) => setReference(e.target.value)} /></label>
+      <label className="block">Remarks<textarea required className={field} value={remarks} onChange={(e) => setRemarks(e.target.value)} /></label>
+      <div className="flex justify-end gap-2"><Link to="/ledger" className={button}>Cancel</Link><button disabled={busy} className={primary}>Post entry</button></div>
+    </form>
+  </div>;
+}

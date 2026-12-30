@@ -1,0 +1,183 @@
+import mongoose from 'mongoose';
+import { randomUUID } from 'node:crypto';
+import { LedgerAccount, LedgerEntry, LedgerPeriod } from '../models/Ledger.js';
+import Customer from '../models/Customer.js';
+import Factory from '../models/Factory.js';
+import Voucher from '../models/Voucher.js';
+import FactoryVoucher from '../models/FactoryVoucher.js';
+import Purchase from '../models/FactoryPurchaseVoucher.js';
+import { financialYear, units, postEntry, postVoucher } from '../utils/ledgerPosting.js';
+
+const bad = (message) => Object.assign(new Error(message), { status: 400 });
+const respond = (res, error) => res.status(error.status || 409).json({ message: error.message || 'Ledger operation failed' });
+const validId = (id) => mongoose.Types.ObjectId.isValid(id);
+const user = (req) => validId(req.user?.id) ? req.user.id : undefined;
+const dateValue = (value) => {
+  if (!value || Number.isNaN(new Date(value).getTime())) throw bad('Enter a valid date');
+  return new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? value + 'T00:00:00+05:30' : value);
+};
+const dimensions = ['gold', 'stone', 'cash', 'making'];
+const zero = () => ({ gold: 0, stone: 0, cash: 0, making: 0 });
+const add = (a, b) => { for (const key of dimensions) a[key] += b[key] || 0; return a; };
+async function partyFor(type, id) {
+  if (!['Customer', 'Factory'].includes(type) || !validId(id)) throw bad('Select a valid account');
+  const party = await (type === 'Customer' ? Customer : Factory).findById(id).lean();
+  if (!party) throw bad('Account not found');
+  return { partyType: type, party: party._id, name: party.name };
+}
+async function inTransaction(work) {
+  const session = await mongoose.startSession();
+  try { let result; await session.withTransaction(async () => { result = await work(session); }); return result; }
+  finally { await session.endSession(); }
+}
+
+export const accounts = async (req, res) => {
+  try {
+    const type = req.query.type;
+    if (type && !['Customer', 'Factory'].includes(type)) throw bad('Invalid account type');
+    const [customers, factories, ledgerAccounts] = await Promise.all([
+      !type || type === 'Customer' ? Customer.find().select('name phone').sort({ name: 1 }).lean() : [],
+      !type || type === 'Factory' ? Factory.find().select('name phone').sort({ name: 1 }).lean() : [],
+      LedgerAccount.find(type ? { partyType: type } : {}).lean(),
+    ]);
+    const sums = await LedgerEntry.aggregate([{ $match: { account: { $in: ledgerAccounts.map((a) => a._id) } } },
+      { $group: { _id: '$account', gold: { $sum: '$gold' }, stone: { $sum: '$stone' },
+        cash: { $sum: '$cash' }, making: { $sum: '$making' }, lastDate: { $max: '$date' } } }]);
+    const byParty = new Map(ledgerAccounts.map((a) => [`${a.partyType}:${a.party}`, a]));
+    const byAccount = new Map(sums.map((s) => [String(s._id), s]));
+    const result = [[customers, 'Customer'], [factories, 'Factory']].flatMap(([parties, partyType]) =>
+      parties.map((p) => {
+        const a = byParty.get(`${partyType}:${p._id}`);
+        return { party: p._id, partyType, name: p.name, phone: p.phone, account: a?._id,
+          balance: byAccount.get(String(a?._id)) || zero() };
+      }));
+    res.json({ accounts: result });
+  } catch (error) { respond(res, error); }
+};
+
+export const statement = async (req, res) => {
+  try {
+    const { type, party, year, from, to } = req.query;
+    const info = await partyFor(type, party);
+    const account = await LedgerAccount.findOne({ partyType: type, party }).lean();
+    const fy = year || financialYear(new Date());
+    if (!/^\d{4}$/.test(fy)) throw bad('Invalid financial year');
+    const start = from ? dateValue(from) : new Date(`${fy}-04-01T00:00:00+05:30`);
+    const end = to ? new Date(dateValue(to).getTime() + 86400000) : new Date(`${Number(fy) + 1}-04-01T00:00:00+05:30`);
+    if (end <= start) throw bad('Invalid date range');
+    const entries = account ? await LedgerEntry.find({ account: account._id, date: { $lt: end } }).sort({ date: 1, _id: 1 }).lean() : [];
+    const opening = zero();
+    const rows = [];
+    for (const entry of entries) {
+      if (entry.date < start) add(opening, entry);
+      else rows.push(entry);
+    }
+    const balance = { ...opening };
+    const totals = zero();
+    const lines = rows.map((entry) => {
+      add(balance, entry); add(totals, entry);
+      return { ...entry, balance: { ...balance } };
+    });
+    res.json({ account: { ...info, id: account?._id }, year: fy, opening, totals, closing: balance, entries: lines });
+  } catch (error) { respond(res, error); }
+};
+
+export const manualEntry = async (req, res) => {
+  try {
+    const body = req.body;
+    const info = await partyFor(body.partyType, body.party);
+    const date = dateValue(body.date);
+    if (!['Opening balance', 'Gold received', 'Gold issued', 'Payment received', 'Payment made', 'Adjustment', 'Making charges'].includes(body.type))
+      throw bad('Select an entry type');
+    if (!String(body.remarks || '').trim()) throw bad('Enter remarks');
+    const amounts = Object.fromEntries(dimensions.map((key) => [key, units(body[key] || 0, key === 'gold' ? 1000 : 100)]));
+    const directional = {
+      'Gold received': { keys: ['gold', 'stone'], sign: -1 },
+      'Gold issued': { keys: ['gold', 'stone'], sign: 1 },
+      'Payment received': { keys: ['cash'], sign: -1 },
+      'Payment made': { keys: ['cash'], sign: 1 },
+    }[body.type];
+    if (directional) {
+      for (const key of dimensions) {
+        if (!directional.keys.includes(key) && amounts[key]) throw bad('Amount does not match the entry type');
+        amounts[key] = Math.abs(amounts[key]) * directional.sign;
+      }
+    }
+    if (dimensions.every((key) => amounts[key] === 0)) throw bad('Enter at least one amount');
+    const key = body.type === 'Opening balance' ? `Opening:${info.partyType}:${info.party}:${financialYear(date)}` : `Manual:${randomUUID()}`;
+    const entry = await inTransaction(async (session) => {
+      if (body.type === 'Opening balance') {
+        const account = await LedgerAccount.findOne({ partyType: info.partyType, party: info.party }).session(session);
+        if (account && await LedgerEntry.exists({ account: account._id, date: { $lte: date } }).session(session))
+          throw bad('This account already has entries. Carried balances are automatic; use an adjustment if needed.');
+        if (await LedgerEntry.exists({ sourceKey: key }).session(session)) throw bad('Opening balance already exists');
+      }
+      return postEntry({
+        ...info, date, type: body.type, reference: String(body.reference || '').trim(),
+        sourceKey: key, sourceType: 'Manual', ...amounts, remarks: String(body.remarks).trim(), createdBy: user(req),
+      }, session);
+    });
+    res.status(201).json({ entry });
+  } catch (error) { respond(res, error); }
+};
+
+export const reverseEntry = async (req, res) => {
+  try {
+    if (!validId(req.params.id) || !String(req.body.reason || '').trim()) throw bad('Enter a reversal reason');
+    const entry = await inTransaction(async (session) => {
+      const original = await LedgerEntry.findById(req.params.id).session(session);
+      if (!original || original.sourceType !== 'Manual' || original.reversalOf) throw bad('Only original manual entries can be reversed here');
+      if (await LedgerEntry.exists({ sourceKey: 'ManualReversal:' + original._id }).session(session))
+        throw bad('This entry has already been reversed');
+      const account = await LedgerAccount.findById(original.account).session(session);
+      return postEntry({ partyType: account.partyType, party: account.party, name: account.name,
+        date: new Date(), type: 'Manual reversal', reference: original.reference, sourceKey: `ManualReversal:${original._id}`,
+        sourceType: 'ManualReversal', reversalOf: original._id,
+        ...Object.fromEntries(dimensions.map((key) => [key, -original[key]])),
+        remarks: String(req.body.reason).trim(), createdBy: user(req) }, session);
+    });
+    res.json({ entry });
+  } catch (error) { respond(res, error); }
+};
+
+export const periods = async (_req, res) => {
+  try { res.json({ periods: await LedgerPeriod.find().sort({ year: -1 }).lean() }); }
+  catch (error) { respond(res, error); }
+};
+export const setPeriod = async (req, res) => {
+  try {
+    if (!/^\d{4}$/.test(req.params.year) || typeof req.body.closed !== 'boolean') throw bad('Invalid financial year');
+    const period = await LedgerPeriod.findOneAndUpdate({ year: req.params.year }, {
+      $set: { closed: req.body.closed, closedAt: req.body.closed ? new Date() : null, closedBy: user(req) },
+    }, { upsert: true, new: true });
+    res.json({ period });
+  } catch (error) { respond(res, error); }
+};
+
+// Import only finalized vouchers in an explicitly selected date range.
+export const importVouchers = async (req, res) => {
+  try {
+    const start = dateValue(req.body.from);
+    const end = dateValue(req.body.to);
+    if (end < start) throw bad('Invalid date range');
+    const kinds = [['Sales', Voucher, 'customer'], ['Return', FactoryVoucher, 'factory'], ['Purchase', Purchase, 'factory']];
+    let count = 0;
+    let missingParty = 0;
+    for (const [kind, model, partyField] of kinds) {
+      const vouchers = await model.find({ status: 'Finalized', voucherDate: { $gte: start, $lt: new Date(end.getTime() + 86400000) } }).lean();
+      for (const voucher of vouchers) {
+        if (!voucher[partyField]) { missingParty++; continue; }
+        const exists = await LedgerEntry.exists({ sourceKey: `${kind}:${voucher._id}` });
+        if (exists) continue;
+        if (kind === 'Purchase' && !voucher.settlementType) {
+          if (!['Outright', 'Manufacturing'].includes(req.body.legacyPurchaseType))
+            throw bad('Select a settlement type for historical purchases');
+          voucher.settlementType = req.body.legacyPurchaseType;
+        }
+        await inTransaction((session) => postVoucher(kind, voucher, user(req), session));
+        count++;
+      }
+    }
+    res.json({ imported: count, missingParty });
+  } catch (error) { respond(res, error); }
+};

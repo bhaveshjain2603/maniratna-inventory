@@ -8,6 +8,7 @@ import Voucher from '../models/Voucher.js';
 import { fineWeightFromUnits, fineWeightUnits } from '../utils/fineWeight.js';
 import { checkDraftProducts } from '../utils/voucherDraftProducts.js';
 import { fillVoucherFactoryTags } from '../utils/voucherFactoryTags.js';
+import { postVoucher } from '../utils/ledgerPosting.js';
 import { exactFactoryTag, numberedInventoryIds } from '../utils/factoryTag.js';
 
 const round = (value) => Number(Number(value || 0).toFixed(3));
@@ -242,6 +243,7 @@ export const finalizeFactoryVoucher = async (req, res) => {
       draft.status = 'Finalized';
       draft.finalizedAt = new Date();
       finalized = await draft.save({ session });
+      await postVoucher('Return', finalized, currentUserId(req), session);
       for (const item of savedItems) {
         const inventoryProduct = byId.get(String(item.product));
         const updated = await Product.updateOne(

@@ -31,6 +31,7 @@ import FactoryVoucherDetailPage from "./pages/FactoryVoucherDetailPage";
 import FactoryPurchaseCreatePage from "./pages/FactoryPurchaseCreatePage";
 import FactoryPurchaseHistoryPage from "./pages/FactoryPurchaseHistoryPage";
 import { StockAuditDashboard, StockAuditCreate, StockAuditDetail } from "./pages/StockAuditPages";
+import { LedgerDashboard, LedgerStatement, LedgerEntryForm } from "./pages/LedgerPages";
 
 function App() {
   return (
@@ -98,6 +99,11 @@ function App() {
             <Route path="stock-audits/new" element={<StockAuditCreate />} />
             <Route path="stock-audits/:id" element={<StockAuditDetail />} />
             <Route path="reports" element={<ReportsPage />} />
+            <Route path="ledger" element={<LedgerDashboard />} />
+            <Route path="ledger/customers" element={<LedgerStatement type="Customer" />} />
+            <Route path="ledger/factories" element={<LedgerStatement type="Factory" />} />
+            <Route path="ledger/opening" element={<LedgerEntryForm opening />} />
+            <Route path="ledger/entries" element={<LedgerEntryForm />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />
