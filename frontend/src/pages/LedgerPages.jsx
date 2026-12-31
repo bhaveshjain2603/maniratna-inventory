@@ -531,8 +531,8 @@ function GoldSheet({ entries, issued, partyType, onRevision }) {
   const issuedLayout = issued;
   const headers = factory ? factoryHeaders : issuedLayout ? issuedHeaders : receivedHeaders;
   return (
-    <div className="min-w-0 overflow-x-auto">
-      <table className="w-full border-collapse whitespace-nowrap text-sm">
+    <div className="min-w-0">
+      <table className="w-full min-w-full border-collapse whitespace-nowrap text-sm">
         <thead>
           <tr>
             <th
@@ -594,7 +594,7 @@ function GoldSheet({ entries, issued, partyType, onRevision }) {
         </tbody>
         <tfoot>
           <tr className="bg-gray-100 font-semibold">
-            {sheetTotals(rows, issued).map((v, i) => (
+            {sheetTotals(rows, issued || factory).map((v, i) => (
               <td key={i} className="border p-2 text-right">
                 {v}
               </td>
@@ -734,7 +734,8 @@ export function LedgerStatement({ type }) {
       #ledger-print .ledger-scroll { overflow: visible !important; }
       #ledger-print .no-print { display: none !important; }
       #ledger-print table { font-size: 9pt; }
-      #ledger-print .gold-sheets { display: grid !important; grid-template-columns: 2fr 1fr; gap: 8px; }
+      #ledger-print .gold-sheets { display: block !important; overflow: visible !important; }
+      #ledger-print .gold-sheets > div { display: block !important; width: 100% !important; min-width: 0 !important; margin-bottom: 8px; }
       #ledger-print .gold-sheets th, #ledger-print .gold-sheets td { padding: 3px !important; }
       @page { size: landscape; margin: 10mm; }
       body:has(#ledger-print) *:has(#ledger-print) { overflow: visible !important; height: auto !important; position: static !important; display: block !important; }
@@ -839,18 +840,26 @@ export function LedgerStatement({ type }) {
             </p>
           </div>
           <div className="ledger-scroll space-y-4">
-            <div className="gold-sheets grid gap-4 xl:grid-cols-[2fr_1fr]">
-              <GoldSheet
-                entries={statement.entries}
-                issued
-                partyType={type}
-                onRevision={() => setRevision((n) => n + 1)}
-              />
-              <GoldSheet
-                entries={statement.entries}
-                issued={false}
-                partyType={type}
-              />
+            <div className="gold-sheets min-w-0 overflow-x-auto">
+              <div
+                className={
+                  type === "Factory"
+                    ? "grid min-w-[1500px] grid-cols-2 gap-4"
+                    : "grid min-w-[1050px] gap-4 xl:grid-cols-[2fr_1fr]"
+                }
+              >
+                <GoldSheet
+                  entries={statement.entries}
+                  issued
+                  partyType={type}
+                  onRevision={() => setRevision((n) => n + 1)}
+                />
+                <GoldSheet
+                  entries={statement.entries}
+                  issued={false}
+                  partyType={type}
+                />
+              </div>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-sm">
