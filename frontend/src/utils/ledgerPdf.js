@@ -2,7 +2,7 @@ const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => 
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 })[char]);
 
-export function exportLedgerPdf({ type, statement, issued, received, issuedHeaders, receivedHeaders, issuedTotal, receivedTotal, balances, moneyRows }) {
+export function exportLedgerPdf({ type, statement, issued, received, issuedHeaders, receivedHeaders, issuedTitle = "ISSUED", receivedTitle = "RECEIVED", issuedTotal, receivedTotal, balances, moneyRows }) {
   const cells = (row) => row.map((value) => "<td>" + escapeHtml(value) + "</td>").join("");
   const table = (title, headers, rows, total) => `<section class="sheet">
     <h3>${title}</h3><table><thead><tr>${headers.map((h) => "<th>" + escapeHtml(h) + "</th>").join("")}</tr></thead>
@@ -29,8 +29,8 @@ export function exportLedgerPdf({ type, statement, issued, received, issuedHeade
     <section class="details"><div><strong>Party:</strong> ${escapeHtml(statement.account.name)}</div>
     <div><strong>Contact:</strong> ${escapeHtml(statement.account.phone || "—")}</div>
     <div><strong>From:</strong> ${escapeHtml(statement.from)}</div><div><strong>To:</strong> ${escapeHtml(statement.to)}</div></section>
-    ${table("ISSUED", issuedHeaders, issued, issuedTotal)}
-    ${table("RECEIVED", receivedHeaders, received, receivedTotal)}
+    ${table(issuedTitle, issuedHeaders, issued, issuedTotal)}
+    ${table(receivedTitle, receivedHeaders, received, receivedTotal)}
     ${moneyRows.length ? table("OPENING ENTRIES, STONE AND CASH", ["Date", "Type", "Fine gold", "Stone amount", "Cash"], moneyRows) : ""}
     <section class="summary"><h3>Balances</h3>${balances.map(([label, values]) =>
       "<div><strong>" + escapeHtml(label) + "</strong></div>" + values.map(([key, value]) =>
