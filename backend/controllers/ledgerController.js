@@ -106,7 +106,7 @@ export const statement = async (req, res) => {
     const periodStoneWeight = rows.reduce((sum, entry) => sum + stoneWeightUnits(entry), 0);
     const closingStoneWeight = -(openingStoneWeight + periodStoneWeight) || 0;
     res.json({ account: { ...info, id: account?._id }, year: fy,
-      opening: { ...inventoryBalance(opening), stoneWeight: -openingStoneWeight || 0 },
+      opening: { ...inventoryBalance(opening), stoneWeight: -openingStoneWeight || 0, stone: -openingStoneWeight * 100 || 0 },
       totals: inventoryBalance(totals), closing: { ...inventoryBalance(balance), stoneWeight: closingStoneWeight, stone: closingStoneWeight * 100 }, entries: lines });
   } catch (error) { respond(res, error); }
 };
