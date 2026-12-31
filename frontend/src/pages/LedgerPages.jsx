@@ -1172,12 +1172,11 @@ export function LedgerEntryForm({ opening = false }) {
           ))}
         </div>
         {goldMovement && (
-          <div className="grid grid-cols-2 gap-3">
-            {issuedEntry && (
-              <div className="rounded-lg bg-gray-50 p-3">
-                Net weight <strong>{net.toFixed(3)} g</strong>
-              </div>
-            )}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="rounded-lg bg-gray-50 p-3">
+            Net weight (g)
+            <input type="text" readOnly className={field} value={net.toFixed(3)} />
+          </label>
             <label className="rounded-lg bg-gray-50 p-3">
               Fine weight (g)
               <input
