@@ -461,8 +461,8 @@ function printLedger(type, statement) {
       received,
       issuedHeaders,
       receivedHeaders,
-      issuedTitle: "ISSUED",
-      receivedTitle: "RECEIVED",
+      issuedTitle: type === "Factory" ? "RECEIVED" : "ISSUED",
+      receivedTitle: type === "Factory" ? "ISSUED" : "RECEIVED",
       issuedTotal: sheetTotals(issued, true),
       receivedTotal: sheetTotals(received, false),
       balances,
@@ -522,7 +522,7 @@ function GoldSheet({ entries, issued, partyType, onRevision }) {
   const rows = goldSheet(entries, issued, partyType);
   const sources = sheetEntries(entries, issued, partyType);
   const factory = partyType === "Factory";
-  const issuedLayout = issued !== factory;
+  const issuedLayout = issued;
   const headers = issuedLayout ? issuedHeaders : receivedHeaders;
   return (
     <div className="min-w-0 overflow-x-auto">
@@ -533,7 +533,7 @@ function GoldSheet({ entries, issued, partyType, onRevision }) {
               colSpan={headers.length}
               className="border bg-gray-100 p-2 text-center text-base"
             >
-              {issued ? "ISSUED" : "RECEIVED"}
+              {factory ? (issued ? "RECEIVED" : "ISSUED") : (issued ? "ISSUED" : "RECEIVED")}
             </th>
           </tr>
           <tr>
@@ -647,7 +647,7 @@ function exportExcel(statement) {
   const rows = [
     ["MANIRATNA JEWELS", "Ledger statement"],
     [statement.account.name, statement.from + " to " + statement.to],
-    ["ISSUED", ...Array(issuedHeaders.length).fill(""), "RECEIVED"],
+    [factory ? "RECEIVED" : "ISSUED", ...Array(issuedHeaders.length).fill(""), factory ? "ISSUED" : "RECEIVED"],
     ...sheets,
     [],
     ["Balance", ...dimensions.map((k) => labels[k])],
