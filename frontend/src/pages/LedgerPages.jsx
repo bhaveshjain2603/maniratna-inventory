@@ -350,6 +350,10 @@ const receivedHeaders = [
   "Fine Wt. (g)",
   "St. Amt. (₹)",
 ];
+const factoryHeaders = [
+  "Sl. No.", "Date", "G. Wt. (g)", "St. Wt. (g)", "Tag Less (g)",
+  "N. Wt. (g)", "%", "Fine Wt. (g)", "St. Amt. (₹)",
+];
 const grams = (n) => Number(n || 0).toFixed(3);
 const fineGrams = (n) =>
   Number(n || 0).toLocaleString("en-IN", {
@@ -391,6 +395,7 @@ function sheetEntries(entries, issued, partyType) {
     );
 }
 function goldSheet(entries, issued, partyType) {
+  const detailed = issued || partyType === "Factory";
   return sheetEntries(entries, issued, partyType).map(
     ({ entry: e, group }, i) => {
       const fine = Math.abs(e.gold) / 1000;
@@ -400,7 +405,7 @@ function goldSheet(entries, issued, partyType) {
       return [
         i + 1,
         dateText(e.date) + (group ? " · " + group.category : ""),
-        ...(issued
+        ...(detailed
           ? [
               w.gross == null ? "—" : grams(w.gross),
               w.stone == null ? "—" : grams(w.stone),
@@ -410,7 +415,7 @@ function goldSheet(entries, issued, partyType) {
             ]
           : [grams(net), pct.toFixed(2)]),
         fineGrams(fine),
-        (issued && w.stone != null
+        (detailed && w.stone != null
           ? Number(w.stone) * 1000
           : Math.abs(e.stone || 0) / 100
         ).toFixed(2),
@@ -459,12 +464,12 @@ function printLedger(type, statement) {
       statement,
       issued,
       received,
-      issuedHeaders,
-      receivedHeaders,
+      issuedHeaders: type === "Factory" ? factoryHeaders : issuedHeaders,
+      receivedHeaders: type === "Factory" ? factoryHeaders : receivedHeaders,
       issuedTitle: type === "Factory" ? "ISSUED" : "ISSUED",
       receivedTitle: type === "Factory" ? "RECEIVED" : "RECEIVED",
       issuedTotal: sheetTotals(issued, true),
-      receivedTotal: sheetTotals(received, false),
+      receivedTotal: sheetTotals(received, type === "Factory"),
       balances,
       moneyRows,
     })
@@ -524,7 +529,7 @@ function GoldSheet({ entries, issued, partyType, onRevision }) {
   const factory = partyType === "Factory";
   // Factory ISSUED is the gold/product weight table, matching customer ISSUED.
   const issuedLayout = issued;
-  const headers = issuedLayout ? issuedHeaders : receivedHeaders;
+  const headers = factory ? factoryHeaders : issuedLayout ? issuedHeaders : receivedHeaders;
   return (
     <div className="min-w-0 overflow-x-auto">
       <table className="w-full border-collapse whitespace-nowrap text-sm">
@@ -627,10 +632,10 @@ function exportExcel(statement) {
     statement.account.partyType,
   );
   const factory = statement.account.partyType === "Factory";
-  const leftHeaders = issuedHeaders;
-  const rightHeaders = receivedHeaders;
+  const leftHeaders = factory ? factoryHeaders : issuedHeaders;
+  const rightHeaders = factory ? factoryHeaders : receivedHeaders;
   const leftTotal = sheetTotals(issued, true);
-  const rightTotal = sheetTotals(received, false);
+  const rightTotal = sheetTotals(received, factory);
   const issuedRows = [leftHeaders, ...issued, leftTotal];
   const receivedRows = [
     rightHeaders,
@@ -648,7 +653,7 @@ function exportExcel(statement) {
   const rows = [
     ["MANIRATNA JEWELS", "Ledger statement"],
     [statement.account.name, statement.from + " to " + statement.to],
-    ["ISSUED", ...Array(issuedHeaders.length).fill(""), "RECEIVED"],
+    [factory ? "RECEIVED" : "ISSUED", ...Array(issuedHeaders.length).fill(""), factory ? "ISSUED" : "RECEIVED"],
     ...sheets,
     [],
     ["Balance", ...dimensions.map((k) => labels[k])],
