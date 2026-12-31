@@ -395,7 +395,7 @@ function sheetEntries(entries, issued, partyType) {
     );
 }
 function goldSheet(entries, issued, partyType) {
-  const detailed = issued || partyType === "Factory";
+  const detailed = true;
   return sheetEntries(entries, issued, partyType).map(
     ({ entry: e, group }, i) => {
       const fine = Math.abs(e.gold) / 1000;
@@ -529,7 +529,11 @@ function GoldSheet({ entries, issued, partyType, onRevision }) {
   const factory = partyType === "Factory";
   // Factory's first detailed table represents products received from the factory.
   const issuedLayout = issued;
-  const headers = factory ? factoryHeaders : issuedLayout ? issuedHeaders : receivedHeaders;
+  const headers = factory
+    ? factoryHeaders
+    : issuedLayout
+      ? issuedHeaders
+      : issuedHeaders;
   return (
     <div className="min-w-0">
       <table className="w-full min-w-full border-collapse whitespace-nowrap text-sm">
