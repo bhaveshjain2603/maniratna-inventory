@@ -932,23 +932,6 @@ export function LedgerStatement({ type }) {
                 </table>
               </div>
             )}
-            <div className="no-print space-y-2">
-              {statement.entries
-                .filter((e) => e.sourceType === "Manual")
-                .map((e) => (
-                  <div key={e._id} className="flex items-center gap-3 text-sm">
-                    <span>
-                      {dateText(e.date)} · {e.type}
-                    </span>
-                    <button
-                      className={button}
-                      onClick={() => setReversing(e._id)}
-                    >
-                      Reverse
-                    </button>
-                  </div>
-                ))}
-            </div>
           </div>
         </section>
       )}
