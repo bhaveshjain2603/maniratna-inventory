@@ -604,7 +604,7 @@ function GoldSheet({ entries, issued, partyType, onRevision }) {
         </tbody>
         <tfoot>
           <tr className="bg-gray-100 font-semibold">
-            {sheetTotals(rows, issued || factory).map((v, i) => (
+            {sheetTotals(rows, true).map((v, i) => (
               <td key={i} className="border p-2 text-right">
                 {v}
               </td>
@@ -855,7 +855,7 @@ export function LedgerStatement({ type }) {
                 className={
                   type === "Factory"
                     ? "grid min-w-[1500px] grid-cols-2 gap-4"
-                    : "grid min-w-[1050px] gap-4 xl:grid-cols-[2fr_1fr]"
+                    : "grid min-w-[1500px] grid-cols-2 gap-4"
                 }
               >
                 <GoldSheet
