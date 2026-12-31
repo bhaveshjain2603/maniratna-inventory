@@ -469,7 +469,7 @@ function printLedger(type, statement) {
       issuedTitle: type === "Factory" ? "RECEIVED" : "ISSUED",
       receivedTitle: type === "Factory" ? "ISSUED" : "RECEIVED",
       issuedTotal: sheetTotals(issued, true),
-      receivedTotal: sheetTotals(received, type === "Factory"),
+      receivedTotal: sheetTotals(received, true),
       balances,
       moneyRows,
     })
@@ -645,7 +645,7 @@ function exportExcel(statement) {
   const leftHeaders = factory ? factoryHeaders : issuedHeaders;
   const rightHeaders = factory ? factoryHeaders : receivedHeaders;
   const leftTotal = sheetTotals(issued, true);
-  const rightTotal = sheetTotals(received, factory);
+  const rightTotal = sheetTotals(received, true);
   const issuedRows = [leftHeaders, ...issued, leftTotal];
   const receivedRows = [
     rightHeaders,
