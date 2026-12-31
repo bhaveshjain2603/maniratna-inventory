@@ -155,23 +155,6 @@ export function LedgerDashboard() {
           Opening balance
         </Link>
       </Header>
-      {["receivable", "payable"].map((side) => (
-        <section key={side} className={panel}>
-          <h2 className="mb-3 text-lg font-semibold">
-            {side === "receivable"
-              ? "Receivable from parties"
-              : "Payable to parties"}
-          </h2>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {dimensions.map((k) => (
-              <div key={k} className="rounded-lg bg-gray-50 p-3">
-                <p className="text-sm text-gray-600">{labels[k]}</p>
-                <strong>{display(k, totals[side][k])}</strong>
-              </div>
-            ))}
-          </div>
-        </section>
-      ))}
       <section className={panel}>
         <h2 className="mb-3 text-lg font-semibold">Party ledgers</h2>
         <div className="flex flex-wrap gap-3">
@@ -642,6 +625,7 @@ function exportExcel(statement) {
     false,
     statement.account.partyType,
   );
+  const factory = statement.account.partyType === "Factory";
   const issuedRows = [issuedHeaders, ...issued, sheetTotals(issued, true)];
   const receivedRows = [
     receivedHeaders,
@@ -659,7 +643,7 @@ function exportExcel(statement) {
   const rows = [
     ["MANIRATNA JEWELS", "Ledger statement"],
     [statement.account.name, statement.from + " to " + statement.to],
-    ["ISSUED", ...Array(issuedHeaders.length).fill(""), "RECEIVED"],
+    [factory ? "RECEIVED" : "ISSUED", ...Array(issuedHeaders.length).fill(""), factory ? "ISSUED" : "RECEIVED"],
     ...sheets,
     [],
     ["Balance", ...dimensions.map((k) => labels[k])],
