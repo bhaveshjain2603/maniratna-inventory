@@ -112,7 +112,9 @@ export const manualEntry = async (req, res) => {
     let percentage;
     let fineWeightOverride = false;
     if (body.type === 'Gold issued' || body.type === 'Gold received') {
-      const issued = body.type === 'Gold issued';
+      const issued = body.partyType === 'Factory'
+        ? body.type === 'Gold received'
+        : body.type === 'Gold issued';
       const gross = Number(issued ? body.grossWeight : body.weight);
       const stone = issued ? Number(body.stoneWeight || 0) : 0;
       const tag = issued ? Number(body.tagWeight || 0) : 0;
@@ -135,9 +137,11 @@ export const manualEntry = async (req, res) => {
       if (issued) amounts.stone = units(weights.stone * 1000, 100);
       else if (amounts.stone < 0) throw bad('Stone amount must be positive');
     }
+    const issued = body.type === 'Gold issued';
+    const direction = info.partyType === 'Factory' ? -1 : 1;
     const directional = {
-      'Gold received': { keys: ['gold', 'stone'], sign: info.partyType === 'Factory' ? 1 : -1 },
-      'Gold issued': { keys: ['gold', 'stone'], sign: info.partyType === 'Factory' ? -1 : 1 },
+      'Gold received': { keys: ['gold', 'stone'], sign: direction * (issued ? 1 : -1) },
+      'Gold issued': { keys: ['gold', 'stone'], sign: direction * (issued ? 1 : -1) },
       'Payment received': { keys: ['cash'], sign: -1 },
     }[body.type];
     if (directional) {
