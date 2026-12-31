@@ -626,10 +626,10 @@ function exportExcel(statement) {
     statement.account.partyType,
   );
   const factory = statement.account.partyType === "Factory";
-  const leftHeaders = factory ? receivedHeaders : issuedHeaders;
-  const rightHeaders = factory ? issuedHeaders : receivedHeaders;
-  const leftTotal = factory ? sheetTotals(issued, false) : sheetTotals(issued, true);
-  const rightTotal = factory ? sheetTotals(received, true) : sheetTotals(received, false);
+  const leftHeaders = issuedHeaders;
+  const rightHeaders = receivedHeaders;
+  const leftTotal = sheetTotals(issued, true);
+  const rightTotal = sheetTotals(received, false);
   const issuedRows = [leftHeaders, ...issued, leftTotal];
   const receivedRows = [
     rightHeaders,
@@ -647,7 +647,7 @@ function exportExcel(statement) {
   const rows = [
     ["MANIRATNA JEWELS", "Ledger statement"],
     [statement.account.name, statement.from + " to " + statement.to],
-    [factory ? "RECEIVED" : "ISSUED", ...Array(issuedHeaders.length).fill(""), factory ? "ISSUED" : "RECEIVED"],
+    ["ISSUED", ...Array(issuedHeaders.length).fill(""), "RECEIVED"],
     ...sheets,
     [],
     ["Balance", ...dimensions.map((k) => labels[k])],
