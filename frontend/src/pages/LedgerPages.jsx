@@ -149,10 +149,15 @@ const receivedHeaders = ["Sl. No.", "Date", "Wt. (g)", "%", "Fine Wt. (g)", "St.
 const grams = (n) => Number(n || 0).toFixed(3);
 const fineGrams = (n) => Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 3, maximumFractionDigits: 6, useGrouping: false });
 function sheetEntries(entries, issued, partyType) {
-  const issuedSign = partyType === "Factory" ? 1 : -1;
-  return entries.filter((e) => e.type !== "Opening balance" && (issued
-    ? (e.gold < 0 || (e.sourceType === "Sales" && e.salesGroups?.length)) === (issuedSign < 0)
-    : (e.gold < 0 || (e.sourceType === "Sales" && e.salesGroups?.length)) !== (issuedSign < 0)))
+  return entries.filter((e) => {
+    if (e.type === "Opening balance") return false;
+    if (e.sourceType === "Manual" && ["Gold issued", "Gold received"].includes(e.type)) {
+      const usesIssuedLayout = partyType === "Factory" ? e.type === "Gold received" : e.type === "Gold issued";
+      return issued === usesIssuedLayout;
+    }
+    const isIssued = e.gold < 0 || (e.sourceType === "Sales" && e.salesGroups?.length);
+    return issued === isIssued;
+  })
     .flatMap((e) => issued && e.sourceType === "Sales" && e.salesGroups?.length
       ? e.salesGroups.map((g, index) => ({ entry: { ...e, gold: -g.fine * 1000, weights: g, percentage: g.percentage }, group: g, index }))
       : [{ entry: e }]);
