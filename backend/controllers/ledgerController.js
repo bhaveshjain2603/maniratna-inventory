@@ -6,7 +6,8 @@ import Factory from '../models/Factory.js';
 import Voucher from '../models/Voucher.js';
 import FactoryVoucher from '../models/FactoryVoucher.js';
 import Purchase from '../models/FactoryPurchaseVoucher.js';
-import { financialYear, units, postEntry, postVoucher } from '../utils/ledgerPosting.js';
+import { financialYear, units, postEntry, postVoucher, assertOpen } from '../utils/ledgerPosting.js';
+import { salesLedgerGroups } from '../utils/salesLedgerGroups.js';
 import { fineWeightUnits, fineWeightFromUnits } from '../utils/fineWeight.js';
 
 const bad = (message) => Object.assign(new Error(message), { status: 400 });
@@ -70,6 +71,15 @@ export const statement = async (req, res) => {
     if (end <= start) throw bad('Invalid date range');
     const entries = account ? await LedgerEntry.find({ account: account._id, date: { $lt: end } })
       .select('-reference -remarks').sort({ date: 1, _id: 1 }).lean() : [];
+    const legacySales = entries.filter((e) => e.sourceType === 'Sales' && !e.salesGroups?.length);
+    if (legacySales.length) {
+      const vouchers = await Voucher.find({ _id: { $in: legacySales.map((e) => e.sourceId) } }).lean();
+      const byId = new Map(vouchers.map((v) => [String(v._id), v]));
+      for (const entry of legacySales) {
+        const voucher = byId.get(String(entry.sourceId));
+        if (voucher) entry.salesGroups = salesLedgerGroups(voucher);
+      }
+    }
     const opening = zero();
     const rows = [];
     for (const entry of entries) {
@@ -100,6 +110,7 @@ export const manualEntry = async (req, res) => {
     }
     let weights;
     let percentage;
+    let fineWeightOverride = false;
     if (body.type === 'Gold issued' || body.type === 'Gold received') {
       const issued = body.type === 'Gold issued';
       const gross = Number(issued ? body.grossWeight : body.weight);
@@ -110,10 +121,18 @@ export const manualEntry = async (req, res) => {
         stone + tag > gross || body.percentage === '' || body.percentage == null || percentage < 0 || percentage > 100)
         throw bad('Enter valid weights and a percentage from 0 to 100');
       const net = Math.round(gross * 1000 - Math.round(stone * 1000) - Math.round(tag * 1000)) / 1000;
-      const fine = fineWeightFromUnits(fineWeightUnits(net, percentage));
+      let fine = fineWeightFromUnits(fineWeightUnits(net, percentage));
+      if (body.fineWeight !== undefined && body.fineWeight !== null && body.fineWeight !== '') {
+        fine = Number(body.fineWeight);
+        if (!Number.isFinite(fine) || fine < 0 || fine > net || Math.abs(fine * 1000000 - Math.round(fine * 1000000)) > 0.00001)
+          throw bad('Enter a fine weight between zero and net weight, with up to 6 decimal places');
+        fineWeightOverride = true;
+      }
       weights = { gross: Math.round(gross * 1000) / 1000, stone: Math.round(stone * 1000) / 1000,
         tag: Math.round(tag * 1000) / 1000, net, fine };
-      amounts.gold = (issued ? 1 : -1) * units(fine, 1000);
+      amounts.gold = (issued ? 1 : -1) * (Math.round(fine * 1000000) / 1000);
+      if (issued) amounts.stone = units(weights.stone * 1000, 100);
+      else if (amounts.stone < 0) throw bad('Stone amount must be positive');
     }
     const directional = {
       'Gold received': { keys: ['gold', 'stone'], sign: -1 },
@@ -137,7 +156,7 @@ export const manualEntry = async (req, res) => {
       }
       return postEntry({
         ...info, date, type: body.type,
-        sourceKey: key, sourceType: 'Manual', ...amounts, weights, percentage, createdBy: user(req),
+        sourceKey: key, sourceType: 'Manual', ...amounts, weights, percentage, fineWeightOverride, createdBy: user(req),
       }, session);
     });
     res.status(201).json({ entry });
@@ -160,6 +179,35 @@ export const reverseEntry = async (req, res) => {
         createdBy: user(req) }, session);
     });
     res.json({ entry });
+  } catch (error) { respond(res, error); }
+};
+
+export const updateSalesFine = async (req, res) => {
+  try {
+    const index = Number(req.params.index);
+    const fine = Number(req.body.fine);
+    if (!validId(req.params.id) || !Number.isInteger(index) || index < 0 ||
+      req.body.fine === '' || req.body.fine == null || !Number.isFinite(fine) || fine < 0 ||
+      Math.abs(fine * 1000000 - Math.round(fine * 1000000)) > 0.00001)
+      throw bad('Enter a valid fine weight with up to 6 decimal places');
+    await inTransaction(async (session) => {
+      const entry = await LedgerEntry.findOne({ _id: req.params.id, sourceType: 'Sales' }).session(session);
+      if (!entry) throw bad('Sales ledger entry not found');
+      await assertOpen(entry.date, session);
+      const voucher = await Voucher.findById(entry.sourceId).session(session).lean();
+      if (!voucher || voucher.status !== 'Finalized') throw bad('Only finalized sales entries can be edited');
+      const groups = entry.salesGroups?.length ? entry.salesGroups.map((g) => ({ ...g })) : salesLedgerGroups(voucher);
+      if (!groups[index] || fine > groups[index].net) throw bad('Fine weight must be between zero and net weight');
+      groups[index].fine = fine;
+      groups[index].fineWeightOverride = true;
+      entry.salesGroups = groups;
+      entry.gold = Math.round(groups.reduce((sum, g) => sum + Math.round(g.fine * 1000000), 0)) / 1000;
+      entry.weights = { ...entry.weights, fine: entry.gold / 1000 };
+      entry.fineWeightOverride = true;
+      entry.markModified('salesGroups');
+      await entry.save({ session });
+    });
+    res.json({ message: 'Ledger fine weight updated' });
   } catch (error) { respond(res, error); }
 };
 

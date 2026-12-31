@@ -20,6 +20,8 @@ const entrySchema = new mongoose.Schema({
   stone: { type: Number, default: 0 },
   cash: { type: Number, default: 0 },
   percentage: Number,
+  fineWeightOverride: Boolean,
+  salesGroups: { type: [mongoose.Schema.Types.Mixed], default: undefined },
   weights: { type: mongoose.Schema.Types.Mixed },
   settlementType: String,
   reversalOf: { type: mongoose.Schema.Types.ObjectId, ref: 'LedgerEntry' },

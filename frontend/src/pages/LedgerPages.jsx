@@ -2,12 +2,15 @@ import React, { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import api from "../utils/api";
+import { exportLedgerPdf } from "../utils/ledgerPdf";
 
 const dimensions = ["gold", "stone", "cash"];
 const labels = { gold: "Fine gold", stone: "Stone amount", cash: "Cash" };
 const zero = () => ({ gold: 0, stone: 0, cash: 0 });
 const money = (n) => "₹" + (Number(n || 0) / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const display = (key, n) => key === "gold" ? (Number(n || 0) / 1000).toFixed(3) + " g" : money(n);
+const display = (key, n) => key === "gold" ? (Number(n || 0) / 1000).toLocaleString("en-IN", {
+  minimumFractionDigits: 3, maximumFractionDigits: 6, useGrouping: false,
+}) + " g" : money(n);
 const today = () => {
   const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
   const part = (key) => parts.find((p) => p.type === key).value;
@@ -141,34 +144,82 @@ export function LedgerDashboard() {
   </div>;
 }
 
-const issuedHeaders = ["Sl. No.", "Date", "G. Wt. (g)", "St. Wt. (g)", "Tag Less (g)", "N. Wt. (g)", "%", "Fine Wt. (g)"];
-const receivedHeaders = ["Sl. No.", "Date", "Wt. (g)", "%", "Fine Wt. (g)"];
+const issuedHeaders = ["Sl. No.", "Date", "G. Wt. (g)", "St. Wt. (g)", "Tag Less (g)", "N. Wt. (g)", "%", "Fine Wt. (g)", "St. Amt. (₹)"];
+const receivedHeaders = ["Sl. No.", "Date", "Wt. (g)", "%", "Fine Wt. (g)", "St. Amt. (₹)"];
 const grams = (n) => Number(n || 0).toFixed(3);
+const fineGrams = (n) => Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 3, maximumFractionDigits: 6, useGrouping: false });
+function sheetEntries(entries, issued) {
+  return entries.filter((e) => e.type !== "Opening balance" && (issued ? e.gold < 0 || (e.sourceType === "Sales" && e.salesGroups?.length) : e.gold > 0))
+    .flatMap((e) => issued && e.sourceType === "Sales" && e.salesGroups?.length
+      ? e.salesGroups.map((g, index) => ({ entry: { ...e, gold: -g.fine * 1000, weights: g, percentage: g.percentage }, group: g, index }))
+      : [{ entry: e }]);
+}
 function goldSheet(entries, issued) {
-  return entries.filter((e) => e.type !== "Opening balance" && (issued ? e.gold < 0 : e.gold > 0)).map((e, i) => {
+  return sheetEntries(entries, issued).map(({ entry: e, group }, i) => {
     const fine = Math.abs(e.gold) / 1000;
     const w = e.weights || {};
     const net = w.net ?? fine;
     const pct = e.percentage ?? (net ? fine / net * 100 : 0);
-    return [i + 1, dateText(e.date), ...(issued
+    return [i + 1, dateText(e.date) + (group ? " · " + group.category : ""), ...(issued
       ? [w.gross == null ? "—" : grams(w.gross), w.stone == null ? "—" : grams(w.stone),
         w.tag == null ? "—" : grams(w.tag), w.net == null ? "—" : grams(w.net), w.net == null ? "—" : pct.toFixed(2)]
-      : [grams(net), pct.toFixed(2)]), grams(fine)];
+      : [grams(net), pct.toFixed(2)]), fineGrams(fine),
+      (issued && w.stone != null ? Number(w.stone) * 1000 : Math.abs(e.stone || 0) / 100).toFixed(2)];
   });
 }
 function sheetTotals(rows, issued) {
   const sum = (index) => grams(rows.reduce((total, row) => total + (Number(row[index]) || 0), 0));
-  return issued ? ["Total", "", sum(2), sum(3), sum(4), sum(5), "", sum(7)] :
-    ["Total", "", sum(2), "", sum(4)];
+  const amount = (index) => rows.reduce((total, row) => total + (Number(row[index]) || 0), 0).toFixed(2);
+  const fineTotal = (index) => fineGrams(rows.reduce((total, row) => total + (Number(row[index]) || 0), 0));
+  return issued ? ["Total", "", sum(2), sum(3), sum(4), sum(5), "", fineTotal(7), amount(8)] :
+    ["Total", "", sum(2), "", fineTotal(4), amount(5)];
 }
-function GoldSheet({ entries, issued }) {
+function printLedger(type, statement) {
+  const issued = goldSheet(statement.entries, true);
+  const received = goldSheet(statement.entries, false);
+  const balances = [["Opening balance", statement.opening], ["Closing balance", statement.closing]]
+    .map(([label, values]) => [label, dimensions.map((key) => [labels[key], display(key, values[key])])]);
+  const moneyRows = statement.entries.filter((e) => e.stone || e.cash || e.type === "Opening balance").map((e) =>
+    [dateText(e.date), e.type, e.type === "Opening balance" ? display("gold", e.gold) : "—", display("stone", e.stone), display("cash", e.cash)]);
+  if (!exportLedgerPdf({ type, statement, issued, received, issuedHeaders, receivedHeaders,
+    issuedTotal: sheetTotals(issued, true), receivedTotal: sheetTotals(received, false), balances, moneyRows })) {
+    toast.error("Allow pop-ups to print the ledger PDF");
+  }
+}
+function SalesFineInput({ value, max, onSave }) {
+  const [draft, setDraft] = useState(value);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => { setDraft(value); }, [value]);
+  const save = async () => {
+    if (draft === value) return;
+    if (draft === "" || !Number.isFinite(Number(draft)) || Number(draft) < 0 || Number(draft) > max) {
+      setDraft(value); toast.error("Enter a fine weight between zero and net weight"); return;
+    }
+    setSaving(true);
+    try { await onSave(draft); } catch (e) { toast.error(errorMessage(e)); setDraft(value); }
+    finally { setSaving(false); }
+  };
+  return <input aria-label="Fine weight" type="number" min="0" max={max} step="0.000001" disabled={saving}
+    className="w-24 rounded border border-gray-300 p-1 text-right" value={draft}
+    onChange={(e) => setDraft(e.target.value)} onBlur={save}
+    onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />;
+}
+function GoldSheet({ entries, issued, onRevision }) {
   const rows = goldSheet(entries, issued);
+  const sources = sheetEntries(entries, issued);
   const headers = issued ? issuedHeaders : receivedHeaders;
   return <div className="min-w-0 overflow-x-auto">
     <table className="w-full border-collapse whitespace-nowrap text-sm">
       <thead><tr><th colSpan={headers.length} className="border bg-gray-100 p-2 text-center text-base">{issued ? "ISSUED" : "RECEIVED"}</th></tr>
         <tr>{headers.map((h) => <th key={h} className="border p-2 text-center">{h}</th>)}</tr></thead>
-      <tbody>{rows.map((row) => <tr key={row[0]}>{row.map((v, i) => <td key={i} className="border px-2 py-1.5 text-right">{v}</td>)}</tr>)}
+      <tbody>{rows.map((row, rowIndex) => <tr key={row[0]}>{row.map((v, i) => {
+        const source = sources[rowIndex];
+        return <td key={i} className="border px-2 py-1.5 text-right">{issued && i === 7 && source.group
+          ? <SalesFineInput value={v} max={source.group.net} onSave={async (fine) => {
+            await api.patch("/ledger/entries/" + source.entry._id + "/sales-groups/" + source.index, { fine });
+            toast.success("Ledger fine weight updated"); onRevision();
+          }} /> : v}</td>;
+      })}</tr>)}
         {!rows.length && <tr><td colSpan={headers.length} className="border p-3 text-center text-gray-500">No entries</td></tr>}</tbody>
       <tfoot><tr className="bg-gray-100 font-semibold">{sheetTotals(rows, issued).map((v, i) => <td key={i} className="border p-2 text-right">{v}</td>)}</tr></tfoot>
     </table>
@@ -245,7 +296,7 @@ export function LedgerStatement({ type }) {
     }`}</style>
     <Header title={type + " ledger"}>
       <Link className={button} to={"/ledger/entries?type=" + type + "&party=" + party}>Add entry</Link>
-      <button className={button} disabled={!statement} onClick={() => window.print()}>Print / PDF</button>
+      <button className={button} disabled={!statement} onClick={() => printLedger(type, statement)}>Print / PDF</button>
       <button className={button} disabled={!statement} onClick={() => exportExcel(statement)}>Excel</button>
     </Header>
     <section className={panel + " grid gap-4 sm:grid-cols-2 xl:grid-cols-4"}>
@@ -266,7 +317,7 @@ export function LedgerStatement({ type }) {
         <p>{type} ledger · {statement.account.name} · {dateText(from + "T00:00:00+05:30")} to {dateText(to + "T00:00:00+05:30")}</p></div>
       <div className="ledger-scroll space-y-4">
         <div className="gold-sheets grid gap-4 xl:grid-cols-[2fr_1fr]">
-          <GoldSheet entries={statement.entries} issued />
+          <GoldSheet entries={statement.entries} issued onRevision={() => setRevision((n) => n + 1)} />
           <GoldSheet entries={statement.entries} issued={false} />
         </div>
         <div className="overflow-x-auto">
@@ -307,11 +358,12 @@ export function LedgerEntryForm({ opening = false }) {
   const [type, setType] = useState(opening ? "Opening balance" : "Gold issued");
   const [amounts, setAmounts] = useState({ gold: "", stone: "", cash: "", grossWeight: "", stoneWeight: "", tagWeight: "", weight: "", percentage: "" });
   const [busy, setBusy] = useState(false);
+  const [fineOverride, setFineOverride] = useState(null);
   const issued = type === "Gold issued";
   const received = type === "Gold received";
   const goldMovement = issued || received;
   const visibleDimensions = issued ? ["grossWeight", "stoneWeight", "tagWeight", "percentage"] :
-    received ? ["weight", "percentage"] : type === "Payment received" ? ["cash"] : dimensions;
+    received ? ["weight", "percentage", "stone"] : type === "Payment received" ? ["cash"] : dimensions;
   const inputLabels = { ...labels, grossWeight: "Gross weight (g)", stoneWeight: "Stone weight (g)",
     tagWeight: "Tag less (g)", weight: "Weight (g)", percentage: "Percentage (%)" };
   const numeric = (value) => Number(value || 0);
@@ -324,7 +376,8 @@ export function LedgerEntryForm({ opening = false }) {
     setBusy(true);
     try {
       const values = Object.fromEntries(visibleDimensions.map((key) => [key, amounts[key]]));
-      await api.post("/ledger/entries", { partyType, party, date, type, ...values });
+      await api.post("/ledger/entries", { partyType, party, date, type, ...values,
+        ...(goldMovement && fineOverride !== null && fineOverride !== "" ? { fineWeight: fineOverride } : {}) });
       toast.success("Ledger entry posted");
       navigate("/ledger/" + (partyType === "Customer" ? "customers" : "factories") + "?party=" + party);
     } catch (e) { toast.error(errorMessage(e)); }
@@ -342,17 +395,24 @@ export function LedgerEntryForm({ opening = false }) {
           {accounts.map((a) => <option key={a.party} value={a.party}>{a.name}{a.phone ? " · " + a.phone : ""}</option>)}
         </select></label>
         <label>Date<input required type="date" className={field} value={date} onChange={(e) => setDate(e.target.value)} /></label>
-        <label>Entry type<select className={field} value={type} onChange={(e) => { setType(e.target.value); setAmounts({}); }}>
+        <label>Entry type<select className={field} value={type} onChange={(e) => { setType(e.target.value); setAmounts({}); setFineOverride(null); }}>
           {(opening ? ["Opening balance"] : ["Gold issued", "Gold received", "Payment received"]).map((v) => <option key={v}>{v}</option>)}
         </select></label>
       </div>
       <p className="text-sm text-gray-600">{goldMovement || type === "Payment received" ? "Enter positive values. The entry type determines the direction." : "Enter positive values for payables and negative values for receivables."}</p>
       <div className="grid gap-4 sm:grid-cols-2">{visibleDimensions.map((k) => <label key={k}>{inputLabels[k] + (goldMovement ? "" : k === "gold" ? " (g)" : " (₹)")}
-        <input type="number" required={goldMovement && ["grossWeight", "weight", "percentage"].includes(k)} min={goldMovement || type === "Payment received" ? 0 : undefined} max={k === "percentage" ? 100 : undefined} step={k === "percentage" || !goldMovement && k !== "gold" ? "0.01" : "0.001"} className={field} value={amounts[k] ?? ""} onChange={(e) => setAmounts({ ...amounts, [k]: e.target.value })} />
+        <input type="number" required={goldMovement && ["grossWeight", "weight", "percentage"].includes(k)} min={goldMovement || type === "Payment received" ? 0 : undefined} max={k === "percentage" ? 100 : undefined} step={k === "percentage" || k === "stone" || !goldMovement && k !== "gold" ? "0.01" : "0.001"} className={field} value={amounts[k] ?? ""} onChange={(e) => setAmounts({ ...amounts, [k]: e.target.value })} />
       </label>)}</div>
       {goldMovement && <div className="grid grid-cols-2 gap-3">
         {issued && <div className="rounded-lg bg-gray-50 p-3">Net weight <strong>{net.toFixed(3)} g</strong></div>}
-        <div className="rounded-lg bg-gray-50 p-3">Fine weight <strong>{fine.toFixed(3)} g</strong></div>
+        <label className="rounded-lg bg-gray-50 p-3">Fine weight (g)
+          <input type="number" min="0" max={net > 0 ? net : undefined} step="0.000001" className={field}
+            value={fineOverride ?? fine.toFixed(3)} onChange={(e) => setFineOverride(e.target.value)} />
+          {fineOverride !== null && <button type="button" className="mt-1 text-sm text-amber-700 underline" onClick={() => setFineOverride(null)}>Use calculated weight</button>}
+        </label>
+        {issued && <label>St. Amt. (₹)
+          <input className={field} type="text" readOnly value={(Math.round(numeric(amounts.stoneWeight) * 1000 * 100) / 100).toFixed(2)} />
+        </label>}
       </div>}
       <div className="flex justify-end gap-2"><Link to="/ledger" className={button}>Cancel</Link><button disabled={busy} className={primary}>Post entry</button></div>
     </form>

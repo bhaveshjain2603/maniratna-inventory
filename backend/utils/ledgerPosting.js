@@ -1,6 +1,7 @@
 import { LedgerAccount, LedgerEntry, LedgerPeriod } from '../models/Ledger.js';
 import Customer from '../models/Customer.js';
 import Factory from '../models/Factory.js';
+import { salesLedgerGroups } from './salesLedgerGroups.js';
 
 export function financialYear(date) {
   // Voucher dates are interpreted in India Standard Time.
@@ -56,6 +57,7 @@ export async function postVoucher(kind, voucher, user, session) {
     stone: moneySign * units(totals.totalStoneAmount || 0, 100),
     cash: purchase && settlementType === 'Outright' ? -units(voucher.purchaseValue || 0, 100) : 0,
     weights: { gross: totals.totalGrossWeight, stone: totals.totalStoneWeight, net: totals.totalNetWeight, fine: totals.totalFineWeight },
+    ...(customer ? { salesGroups: salesLedgerGroups(voucher) } : {}),
     settlementType, createdBy: user,
   }, session);
 }
