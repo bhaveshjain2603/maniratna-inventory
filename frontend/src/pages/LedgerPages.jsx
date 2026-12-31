@@ -148,14 +148,17 @@ const issuedHeaders = ["Sl. No.", "Date", "G. Wt. (g)", "St. Wt. (g)", "Tag Less
 const receivedHeaders = ["Sl. No.", "Date", "Wt. (g)", "%", "Fine Wt. (g)", "St. Amt. (₹)"];
 const grams = (n) => Number(n || 0).toFixed(3);
 const fineGrams = (n) => Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 3, maximumFractionDigits: 6, useGrouping: false });
-function sheetEntries(entries, issued) {
-  return entries.filter((e) => e.type !== "Opening balance" && (issued ? e.gold < 0 || (e.sourceType === "Sales" && e.salesGroups?.length) : e.gold > 0))
+function sheetEntries(entries, issued, partyType) {
+  const issuedSign = partyType === "Factory" ? 1 : -1;
+  return entries.filter((e) => e.type !== "Opening balance" && (issued
+    ? (e.gold < 0 || (e.sourceType === "Sales" && e.salesGroups?.length)) === (issuedSign < 0)
+    : (e.gold < 0 || (e.sourceType === "Sales" && e.salesGroups?.length)) !== (issuedSign < 0)))
     .flatMap((e) => issued && e.sourceType === "Sales" && e.salesGroups?.length
       ? e.salesGroups.map((g, index) => ({ entry: { ...e, gold: -g.fine * 1000, weights: g, percentage: g.percentage }, group: g, index }))
       : [{ entry: e }]);
 }
-function goldSheet(entries, issued) {
-  return sheetEntries(entries, issued).map(({ entry: e, group }, i) => {
+function goldSheet(entries, issued, partyType) {
+  return sheetEntries(entries, issued, partyType).map(({ entry: e, group }, i) => {
     const fine = Math.abs(e.gold) / 1000;
     const w = e.weights || {};
     const net = w.net ?? fine;
@@ -175,8 +178,8 @@ function sheetTotals(rows, issued) {
     ["Total", "", sum(2), "", fineTotal(4), amount(5)];
 }
 function printLedger(type, statement) {
-  const issued = goldSheet(statement.entries, true);
-  const received = goldSheet(statement.entries, false);
+  const issued = goldSheet(statement.entries, true, type);
+  const received = goldSheet(statement.entries, false, type);
   const balances = [["Opening balance", statement.opening], ["Closing balance", statement.closing]]
     .map(([label, values]) => [label, dimensions.map((key) => [labels[key], display(key, values[key])])]);
   const moneyRows = statement.entries.filter((e) => e.stone || e.cash || e.type === "Opening balance").map((e) =>
@@ -204,9 +207,9 @@ function SalesFineInput({ value, max, onSave }) {
     onChange={(e) => setDraft(e.target.value)} onBlur={save}
     onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />;
 }
-function GoldSheet({ entries, issued, onRevision }) {
-  const rows = goldSheet(entries, issued);
-  const sources = sheetEntries(entries, issued);
+function GoldSheet({ entries, issued, partyType, onRevision }) {
+  const rows = goldSheet(entries, issued, partyType);
+  const sources = sheetEntries(entries, issued, partyType);
   const headers = issued ? issuedHeaders : receivedHeaders;
   return <div className="min-w-0 overflow-x-auto">
     <table className="w-full border-collapse whitespace-nowrap text-sm">
@@ -229,8 +232,8 @@ function GoldSheet({ entries, issued, onRevision }) {
 function exportExcel(statement) {
   const escape = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const row = (cells) => "<Row>" + cells.map((v) => '<Cell><Data ss:Type="String">' + escape(v) + "</Data></Cell>").join("") + "</Row>";
-  const issued = goldSheet(statement.entries, true);
-  const received = goldSheet(statement.entries, false);
+  const issued = goldSheet(statement.entries, true, statement.account.partyType);
+  const received = goldSheet(statement.entries, false, statement.account.partyType);
   const issuedRows = [issuedHeaders, ...issued, sheetTotals(issued, true)];
   const receivedRows = [receivedHeaders, ...received, sheetTotals(received, false)];
   const sheets = Array.from({ length: Math.max(issuedRows.length, receivedRows.length) }, (_, i) => [
@@ -317,8 +320,8 @@ export function LedgerStatement({ type }) {
         <p>{type} ledger · {statement.account.name} · {dateText(from + "T00:00:00+05:30")} to {dateText(to + "T00:00:00+05:30")}</p></div>
       <div className="ledger-scroll space-y-4">
         <div className="gold-sheets grid gap-4 xl:grid-cols-[2fr_1fr]">
-          <GoldSheet entries={statement.entries} issued onRevision={() => setRevision((n) => n + 1)} />
-          <GoldSheet entries={statement.entries} issued={false} />
+          <GoldSheet entries={statement.entries} issued partyType={type} onRevision={() => setRevision((n) => n + 1)} />
+          <GoldSheet entries={statement.entries} issued={false} partyType={type} />
         </div>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-sm">
@@ -362,13 +365,15 @@ export function LedgerEntryForm({ opening = false }) {
   const issued = type === "Gold issued";
   const received = type === "Gold received";
   const goldMovement = issued || received;
-  const visibleDimensions = issued ? ["grossWeight", "stoneWeight", "tagWeight", "percentage"] :
-    received ? ["weight", "percentage", "stone"] : type === "Payment received" ? ["cash"] : dimensions;
+  const issuedEntry = partyType === "Factory" ? received : issued;
+  const receivedEntry = partyType === "Factory" ? issued : received;
+  const visibleDimensions = issuedEntry ? ["grossWeight", "stoneWeight", "tagWeight", "percentage"] :
+    receivedEntry ? ["weight", "percentage", "stone"] : type === "Payment received" ? ["cash"] : dimensions;
   const inputLabels = { ...labels, grossWeight: "Gross weight (g)", stoneWeight: "Stone weight (g)",
     tagWeight: "Tag less (g)", weight: "Weight (g)", percentage: "Percentage (%)" };
   const numeric = (value) => Number(value || 0);
-  const net = Math.round((numeric(issued ? amounts.grossWeight : amounts.weight) -
-    (issued ? numeric(amounts.stoneWeight) + numeric(amounts.tagWeight) : 0)) * 1000) / 1000;
+  const net = Math.round((numeric(issuedEntry ? amounts.grossWeight : amounts.weight) -
+    (issuedEntry ? numeric(amounts.stoneWeight) + numeric(amounts.tagWeight) : 0)) * 1000) / 1000;
   const fine = Math.round(net * numeric(amounts.percentage) * 10) / 1000;
   const submit = async (event) => {
     event.preventDefault();
@@ -399,18 +404,21 @@ export function LedgerEntryForm({ opening = false }) {
           {(opening ? ["Opening balance"] : ["Gold issued", "Gold received", "Payment received"]).map((v) => <option key={v}>{v}</option>)}
         </select></label>
       </div>
-      <p className="text-sm text-gray-600">{goldMovement || type === "Payment received" ? "Enter positive values. The entry type determines the direction." : "Enter positive values for payables and negative values for receivables."}</p>
+      <p className="text-sm text-gray-600">{goldMovement ? (partyType === "Factory"
+        ? "Factory entries use the opposite flow. Gold received uses the received layout; gold issued uses the issued layout."
+        : "Enter positive values. The entry type determines the direction.")
+        : type === "Payment received" ? "Enter positive values. The entry type determines the direction." : "Enter positive values for payables and negative values for receivables."}</p>
       <div className="grid gap-4 sm:grid-cols-2">{visibleDimensions.map((k) => <label key={k}>{inputLabels[k] + (goldMovement ? "" : k === "gold" ? " (g)" : " (₹)")}
         <input type="number" required={goldMovement && ["grossWeight", "weight", "percentage"].includes(k)} min={goldMovement || type === "Payment received" ? 0 : undefined} max={k === "percentage" ? 100 : undefined} step={k === "percentage" || k === "stone" || !goldMovement && k !== "gold" ? "0.01" : "0.001"} className={field} value={amounts[k] ?? ""} onChange={(e) => setAmounts({ ...amounts, [k]: e.target.value })} />
       </label>)}</div>
       {goldMovement && <div className="grid grid-cols-2 gap-3">
-        {issued && <div className="rounded-lg bg-gray-50 p-3">Net weight <strong>{net.toFixed(3)} g</strong></div>}
+        {issuedEntry && <div className="rounded-lg bg-gray-50 p-3">Net weight <strong>{net.toFixed(3)} g</strong></div>}
         <label className="rounded-lg bg-gray-50 p-3">Fine weight (g)
           <input type="number" min="0" max={net > 0 ? net : undefined} step="0.000001" className={field}
             value={fineOverride ?? fine.toFixed(3)} onChange={(e) => setFineOverride(e.target.value)} />
           {fineOverride !== null && <button type="button" className="mt-1 text-sm text-amber-700 underline" onClick={() => setFineOverride(null)}>Use calculated weight</button>}
         </label>
-        {issued && <label>St. Amt. (₹)
+        {issuedEntry && <label>St. Amt. (₹)
           <input className={field} type="text" readOnly value={(Math.round(numeric(amounts.stoneWeight) * 1000 * 100) / 100).toFixed(2)} />
         </label>}
       </div>}

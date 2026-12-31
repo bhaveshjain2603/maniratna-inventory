@@ -130,13 +130,14 @@ export const manualEntry = async (req, res) => {
       }
       weights = { gross: Math.round(gross * 1000) / 1000, stone: Math.round(stone * 1000) / 1000,
         tag: Math.round(tag * 1000) / 1000, net, fine };
-      amounts.gold = (issued ? 1 : -1) * (Math.round(fine * 1000000) / 1000);
+      const issuedSign = info.partyType === 'Factory' ? -1 : 1;
+      amounts.gold = (issued ? issuedSign : -issuedSign) * (Math.round(fine * 1000000) / 1000);
       if (issued) amounts.stone = units(weights.stone * 1000, 100);
       else if (amounts.stone < 0) throw bad('Stone amount must be positive');
     }
     const directional = {
-      'Gold received': { keys: ['gold', 'stone'], sign: -1 },
-      'Gold issued': { keys: ['gold', 'stone'], sign: 1 },
+      'Gold received': { keys: ['gold', 'stone'], sign: info.partyType === 'Factory' ? 1 : -1 },
+      'Gold issued': { keys: ['gold', 'stone'], sign: info.partyType === 'Factory' ? -1 : 1 },
       'Payment received': { keys: ['cash'], sign: -1 },
     }[body.type];
     if (directional) {
