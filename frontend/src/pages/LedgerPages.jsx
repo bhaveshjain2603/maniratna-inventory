@@ -141,21 +141,60 @@ export function LedgerDashboard() {
   </div>;
 }
 
-const movement = (entry, key, direction) => Math.max(0, (entry[key] || 0) * (direction === "in" ? 1 : -1));
-const movementColumns = dimensions.flatMap((key) => ["in", "out"].map((direction) => ({ key, direction })));
-const movementLabel = ({ key, direction }) => labels[key] + (direction === "in" ? " IN" : " OUT");
-const movementTotal = (entries, column) => entries.reduce((sum, entry) => sum + movement(entry, column.key, column.direction), 0);
+const issuedHeaders = ["Sl. No.", "Date", "G. Wt. (g)", "St. Wt. (g)", "Tag Less (g)", "N. Wt. (g)", "%", "Fine Wt. (g)"];
+const receivedHeaders = ["Sl. No.", "Date", "Wt. (g)", "%", "Fine Wt. (g)"];
+const grams = (n) => Number(n || 0).toFixed(3);
+function goldSheet(entries, issued) {
+  return entries.filter((e) => e.type !== "Opening balance" && (issued ? e.gold < 0 : e.gold > 0)).map((e, i) => {
+    const fine = Math.abs(e.gold) / 1000;
+    const w = e.weights || {};
+    const net = w.net ?? fine;
+    const pct = e.percentage ?? (net ? fine / net * 100 : 0);
+    return [i + 1, dateText(e.date), ...(issued
+      ? [w.gross == null ? "—" : grams(w.gross), w.stone == null ? "—" : grams(w.stone),
+        w.tag == null ? "—" : grams(w.tag), w.net == null ? "—" : grams(w.net), w.net == null ? "—" : pct.toFixed(2)]
+      : [grams(net), pct.toFixed(2)]), grams(fine)];
+  });
+}
+function sheetTotals(rows, issued) {
+  const sum = (index) => grams(rows.reduce((total, row) => total + (Number(row[index]) || 0), 0));
+  return issued ? ["Total", "", sum(2), sum(3), sum(4), sum(5), "", sum(7)] :
+    ["Total", "", sum(2), "", sum(4)];
+}
+function GoldSheet({ entries, issued }) {
+  const rows = goldSheet(entries, issued);
+  const headers = issued ? issuedHeaders : receivedHeaders;
+  return <div className="min-w-0 overflow-x-auto">
+    <table className="w-full border-collapse whitespace-nowrap text-sm">
+      <thead><tr><th colSpan={headers.length} className="border bg-gray-100 p-2 text-center text-base">{issued ? "ISSUED" : "RECEIVED"}</th></tr>
+        <tr>{headers.map((h) => <th key={h} className="border p-2 text-center">{h}</th>)}</tr></thead>
+      <tbody>{rows.map((row) => <tr key={row[0]}>{row.map((v, i) => <td key={i} className="border px-2 py-1.5 text-right">{v}</td>)}</tr>)}
+        {!rows.length && <tr><td colSpan={headers.length} className="border p-3 text-center text-gray-500">No entries</td></tr>}</tbody>
+      <tfoot><tr className="bg-gray-100 font-semibold">{sheetTotals(rows, issued).map((v, i) => <td key={i} className="border p-2 text-right">{v}</td>)}</tr></tfoot>
+    </table>
+  </div>;
+}
 
 function exportExcel(statement) {
   const escape = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const row = (cells) => "<Row>" + cells.map((v) => '<Cell><Data ss:Type="String">' + escape(v) + "</Data></Cell>").join("") + "</Row>";
+  const issued = goldSheet(statement.entries, true);
+  const received = goldSheet(statement.entries, false);
+  const issuedRows = [issuedHeaders, ...issued, sheetTotals(issued, true)];
+  const receivedRows = [receivedHeaders, ...received, sheetTotals(received, false)];
+  const sheets = Array.from({ length: Math.max(issuedRows.length, receivedRows.length) }, (_, i) => [
+    ...(issuedRows[i] || Array(issuedHeaders.length).fill("")), "",
+    ...(receivedRows[i] || Array(receivedHeaders.length).fill("")),
+  ]);
   const rows = [
     ["MANIRATNA JEWELS", "Ledger statement"], [statement.account.name, statement.from + " to " + statement.to],
-    ["Date", "Type", ...movementColumns.map(movementLabel), ...dimensions.map((k) => "Balance " + labels[k])],
-    ["", "Opening balance", ...movementColumns.map(() => ""), ...dimensions.map((k) => display(k, statement.opening[k]))],
-    ...statement.entries.map((e) => [dateText(e.date), e.type, ...movementColumns.map((c) => display(c.key, movement(e, c.key, c.direction))),
-      ...dimensions.map((k) => display(k, e.balance[k]))]),
-    ["", "Closing balance", ...movementColumns.map((c) => display(c.key, movementTotal(statement.entries, c))), ...dimensions.map((k) => display(k, statement.closing[k]))],
+    ["ISSUED", ...Array(issuedHeaders.length).fill(""), "RECEIVED"], ...sheets,
+    [], ["Balance", ...dimensions.map((k) => labels[k])],
+    ["Opening", ...dimensions.map((k) => display(k, statement.opening[k]))],
+    ["Closing", ...dimensions.map((k) => display(k, statement.closing[k]))],
+    [], ["Date", "Type", "Fine gold", "Stone amount", "Cash"],
+    ...statement.entries.filter((e) => e.stone || e.cash || e.type === "Opening balance").map((e) =>
+      [dateText(e.date), e.type, e.type === "Opening balance" ? display("gold", e.gold) : "", display("stone", e.stone), display("cash", e.cash)]),
   ];
   const xml = '<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?>' +
     '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Ledger"><Table>' +
@@ -199,6 +238,8 @@ export function LedgerStatement({ type }) {
       #ledger-print .ledger-scroll { overflow: visible !important; }
       #ledger-print .no-print { display: none !important; }
       #ledger-print table { font-size: 9pt; }
+      #ledger-print .gold-sheets { display: grid !important; grid-template-columns: 2fr 1fr; gap: 8px; }
+      #ledger-print .gold-sheets th, #ledger-print .gold-sheets td { padding: 3px !important; }
       @page { size: landscape; margin: 10mm; }
       body:has(#ledger-print) *:has(#ledger-print) { overflow: visible !important; height: auto !important; position: static !important; display: block !important; }
     }`}</style>
@@ -223,19 +264,31 @@ export function LedgerStatement({ type }) {
     {statement && <section id="ledger-print" className={panel}>
       <div className="mb-4 text-center"><h2 className="text-xl font-bold">MANIRATNA JEWELS</h2>
         <p>{type} ledger · {statement.account.name} · {dateText(from + "T00:00:00+05:30")} to {dateText(to + "T00:00:00+05:30")}</p></div>
-      <p className="mb-3 text-sm text-gray-600">IN increases the payable balance. OUT increases the receivable balance.</p>
-      <div className="ledger-scroll overflow-x-auto"><table className="w-full whitespace-nowrap text-sm">
-        <thead className="bg-matte-black text-white"><tr>{["Date", "Type", ...movementColumns.map(movementLabel), "Gold balance", "Stone balance", "Cash balance", "Action"].map((l) => <th key={l} className="p-2 text-right">{l}</th>)}</tr></thead>
-        <tbody><tr className="border-b bg-gray-50"><td className="p-2">Opening</td><td></td>{movementColumns.map((c) => <td key={movementLabel(c)}></td>)}{dimensions.map((k) => <td key={k} className="text-right">{display(k, statement.opening[k])}</td>)}<td className="no-print"></td></tr>
-          {statement.entries.map((e) => <tr key={e._id} className="border-b">
-            <td className="p-2">{dateText(e.date)}</td><td className="p-2">{e.type}</td>
-            {movementColumns.map((c) => <td key={movementLabel(c)} className="p-2 text-right">{movement(e, c.key, c.direction) ? display(c.key, movement(e, c.key, c.direction)) : "—"}</td>)}
-            {dimensions.map((k) => <td key={k} className="p-2 text-right">{display(k, e.balance[k])}</td>)}
-            <td className="no-print p-2">{e.sourceType === "Manual" && <button className={button} onClick={() => setReversing(e._id)}>Reverse</button>}</td>
-          </tr>)}
-          <tr className="bg-gray-50 font-semibold"><td className="p-2">Closing</td><td></td>{movementColumns.map((c) => <td key={movementLabel(c)} className="p-2 text-right">{display(c.key, movementTotal(statement.entries, c))}</td>)}
-            {dimensions.map((k) => <td key={k} className="p-2 text-right">{display(k, statement.closing[k])}</td>)}<td className="no-print"></td></tr>
-        </tbody></table></div>
+      <div className="ledger-scroll space-y-4">
+        <div className="gold-sheets grid gap-4 xl:grid-cols-[2fr_1fr]">
+          <GoldSheet entries={statement.entries} issued />
+          <GoldSheet entries={statement.entries} issued={false} />
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-sm">
+            <thead><tr>{["Balance", ...dimensions.map((k) => labels[k])].map((l) => <th key={l} className="border bg-gray-100 p-2 text-right">{l}</th>)}</tr></thead>
+            <tbody>{[["Opening", statement.opening], ["Closing", statement.closing]].map(([label, balance]) =>
+              <tr key={label}><td className="border p-2 font-semibold">{label}</td>{dimensions.map((k) => <td key={k} className="border p-2 text-right">{display(k, balance[k])}</td>)}</tr>)}</tbody>
+          </table>
+        </div>
+        {statement.entries.some((e) => e.stone || e.cash || e.type === "Opening balance") && <div className="overflow-x-auto">
+          <h3 className="mb-2 font-semibold">Opening entries, stone and cash</h3>
+          <table className="w-full border-collapse text-sm"><thead><tr>{["Date", "Type", "Fine gold", "Stone amount", "Cash"].map((l) => <th key={l} className="border bg-gray-100 p-2 text-right">{l}</th>)}</tr></thead>
+            <tbody>{statement.entries.filter((e) => e.stone || e.cash || e.type === "Opening balance").map((e) => <tr key={e._id}>
+              <td className="border p-2">{dateText(e.date)}</td><td className="border p-2">{e.type}</td>
+              <td className="border p-2 text-right">{e.type === "Opening balance" ? display("gold", e.gold) : "—"}</td>
+              <td className="border p-2 text-right">{display("stone", e.stone)}</td><td className="border p-2 text-right">{display("cash", e.cash)}</td>
+            </tr>)}</tbody></table>
+        </div>}
+        <div className="no-print space-y-2">{statement.entries.filter((e) => e.sourceType === "Manual").map((e) => <div key={e._id} className="flex items-center gap-3 text-sm">
+          <span>{dateText(e.date)} · {e.type}</span><button className={button} onClick={() => setReversing(e._id)}>Reverse</button>
+        </div>)}</div>
+      </div>
     </section>}
     {reversing && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"><div role="dialog" aria-modal="true" className={panel + " w-full max-w-md"}>
       <h2 className="text-lg font-bold">Reverse manual entry?</h2><p>A reversing entry will be added to the ledger.</p>
