@@ -115,9 +115,10 @@ export const manualEntry = async (req, res) => {
       const issued = body.partyType === 'Factory'
         ? body.type === 'Gold received'
         : body.type === 'Gold issued';
-      const gross = Number(issued ? body.grossWeight : body.weight);
-      const stone = issued ? Number(body.stoneWeight || 0) : 0;
-      const tag = issued ? Number(body.tagWeight || 0) : 0;
+      const detailedWeights = body.partyType === 'Factory' || issued;
+      const gross = Number(detailedWeights ? body.grossWeight : body.weight);
+      const stone = detailedWeights ? Number(body.stoneWeight || 0) : 0;
+      const tag = detailedWeights ? Number(body.tagWeight || 0) : 0;
       percentage = Number(body.percentage);
       if (![gross, stone, tag, percentage].every(Number.isFinite) || gross <= 0 || stone < 0 || tag < 0 ||
         stone + tag > gross || body.percentage === '' || body.percentage == null || percentage < 0 || percentage > 100)
