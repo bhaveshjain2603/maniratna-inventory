@@ -6,6 +6,8 @@ import { exportLedgerPdf } from "../utils/ledgerPdf";
 
 const dimensions = ["gold", "stone", "cash"];
 const labels = { gold: "Fine gold", stone: "Stone amount", cash: "Cash" };
+const balanceDimensions = ["gold", "stoneWeight", "stone", "cash"];
+const balanceLabel = (key) => key === "stoneWeight" ? "Stone weight" : labels[key];
 const zero = () => ({ gold: 0, stone: 0, cash: 0 });
 const money = (n) =>
   "₹" +
@@ -14,7 +16,7 @@ const money = (n) =>
     maximumFractionDigits: 2,
   });
 const display = (key, n) =>
-  key === "gold"
+  key === "gold" || key === "stoneWeight"
     ? (Number(n || 0) / 1000).toLocaleString("en-IN", {
         minimumFractionDigits: 3,
         maximumFractionDigits: 6,
@@ -447,7 +449,7 @@ function printLedger(type, statement) {
     ["Closing balance", statement.closing],
   ].map(([label, values]) => [
     label,
-    dimensions.map((key) => [labels[key], display(key, values[key])]),
+    balanceDimensions.map((key) => [balanceLabel(key), display(key, values[key])]),
   ]);
   if (
     !exportLedgerPdf({
@@ -657,9 +659,9 @@ function exportExcel(statement) {
     [factory ? "RECEIVED" : "ISSUED", ...Array(issuedHeaders.length).fill(""), factory ? "ISSUED" : "RECEIVED"],
     ...sheets,
     [],
-    ["Balance", ...dimensions.map((k) => labels[k])],
-    ["Opening", ...dimensions.map((k) => display(k, statement.opening[k]))],
-    ["Closing", ...dimensions.map((k) => display(k, statement.closing[k]))],
+    ["Balance", ...balanceDimensions.map(balanceLabel)],
+    ["Opening", ...balanceDimensions.map((k) => display(k, statement.opening[k]))],
+    ["Closing", ...balanceDimensions.map((k) => display(k, statement.closing[k]))],
     [],
     ["Date", "Type", "Fine gold", "Stone amount", "Cash"],
     ...statement.entries
@@ -866,7 +868,7 @@ export function LedgerStatement({ type }) {
               <table className="w-full border-collapse text-sm">
                 <thead>
                   <tr>
-                    {["Balance", ...dimensions.map((k) => labels[k])].map(
+                    {["Balance", ...balanceDimensions.map(balanceLabel)].map(
                       (l) => (
                         <th
                           key={l}
@@ -885,7 +887,7 @@ export function LedgerStatement({ type }) {
                   ].map(([label, balance]) => (
                     <tr key={label}>
                       <td className="border p-2 font-semibold">{label}</td>
-                      {dimensions.map((k) => (
+                      {balanceDimensions.map((k) => (
                         <td key={k} className="border p-2 text-right">
                           {display(k, balance[k])}
                         </td>

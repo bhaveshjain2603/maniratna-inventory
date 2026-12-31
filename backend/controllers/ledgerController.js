@@ -80,10 +80,21 @@ export const statement = async (req, res) => {
         if (voucher) entry.salesGroups = salesLedgerGroups(voucher);
       }
     }
+    // Stone weights follow the same posting direction as fine gold, in milligrams.
+    const entryById = new Map(entries.map((entry) => [String(entry._id), entry]));
+    const stoneWeightUnits = (entry) => {
+      const source = entry.reversalOf ? entryById.get(String(entry.reversalOf)) || entry : entry;
+      const weight = source.weights?.stone ?? source.salesGroups?.reduce((sum, group) => sum + Number(group.stone || 0), 0) ?? 0;
+      return Math.sign(entry.gold || 0) * Math.round(Number(weight) * 1000);
+    };
     const opening = zero();
+    let openingStoneWeight = 0;
     const rows = [];
     for (const entry of entries) {
-      if (entry.date < start) add(opening, entry);
+      if (entry.date < start) {
+        add(opening, entry);
+        openingStoneWeight += stoneWeightUnits(entry);
+      }
       else rows.push(entry);
     }
     const balance = { ...opening };
@@ -92,8 +103,10 @@ export const statement = async (req, res) => {
       add(balance, entry); add(totals, entry);
       return { ...entry, ...inventoryBalance(entry), balance: inventoryBalance(balance) };
     });
-    res.json({ account: { ...info, id: account?._id }, year: fy, opening: inventoryBalance(opening),
-      totals: inventoryBalance(totals), closing: inventoryBalance(balance), entries: lines });
+    const periodStoneWeight = rows.reduce((sum, entry) => sum + stoneWeightUnits(entry), 0);
+    res.json({ account: { ...info, id: account?._id }, year: fy,
+      opening: { ...inventoryBalance(opening), stoneWeight: -openingStoneWeight || 0 },
+      totals: inventoryBalance(totals), closing: { ...inventoryBalance(balance), stoneWeight: -(openingStoneWeight + periodStoneWeight) || 0 }, entries: lines });
   } catch (error) { respond(res, error); }
 };
 
