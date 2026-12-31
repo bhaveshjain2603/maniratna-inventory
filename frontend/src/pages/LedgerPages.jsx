@@ -1011,7 +1011,8 @@ export function LedgerEntryForm({ opening = false }) {
   const goldMovement = issued || received;
   const issuedEntry = partyType === "Factory" ? received : issued;
   const receivedEntry = partyType === "Factory" ? issued : received;
-  const visibleDimensions = issuedEntry
+  const detailedWeights = issuedEntry || (partyType === "Factory" && goldMovement);
+  const visibleDimensions = detailedWeights
     ? ["grossWeight", "stoneWeight", "tagWeight", "percentage"]
     : receivedEntry
       ? ["weight", "percentage", "stone"]
@@ -1029,8 +1030,8 @@ export function LedgerEntryForm({ opening = false }) {
   const numeric = (value) => Number(value || 0);
   const net =
     Math.round(
-      (numeric(issuedEntry ? amounts.grossWeight : amounts.weight) -
-        (issuedEntry
+      (numeric(detailedWeights ? amounts.grossWeight : amounts.weight) -
+        (detailedWeights
           ? numeric(amounts.stoneWeight) + numeric(amounts.tagWeight)
           : 0)) *
         1000,
@@ -1210,7 +1211,7 @@ export function LedgerEntryForm({ opening = false }) {
                 </button>
               )}
             </label>
-            {issuedEntry && (
+            {detailedWeights && (
               <label>
                 St. Amt. (₹)
                 <input
