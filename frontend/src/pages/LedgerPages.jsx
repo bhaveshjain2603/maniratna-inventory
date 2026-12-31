@@ -459,10 +459,10 @@ function printLedger(type, statement) {
       statement,
       issued,
       received,
-      issuedHeaders: factory ? receivedHeaders : issuedHeaders,
-      receivedHeaders: factory ? issuedHeaders : receivedHeaders,
-      issuedTitle: factory ? "RECEIVED" : "ISSUED",
-      receivedTitle: factory ? "ISSUED" : "RECEIVED",
+      issuedHeaders,
+      receivedHeaders,
+      issuedTitle: "ISSUED",
+      receivedTitle: "RECEIVED",
       issuedTotal: sheetTotals(issued, true),
       receivedTotal: sheetTotals(received, false),
       balances,
@@ -521,7 +521,9 @@ function SalesFineInput({ value, max, onSave }) {
 function GoldSheet({ entries, issued, partyType, onRevision }) {
   const rows = goldSheet(entries, issued, partyType);
   const sources = sheetEntries(entries, issued, partyType);
-  const headers = issued ? issuedHeaders : receivedHeaders;
+  const factory = partyType === "Factory";
+  const issuedLayout = issued !== factory;
+  const headers = issuedLayout ? issuedHeaders : receivedHeaders;
   return (
     <div className="min-w-0 overflow-x-auto">
       <table className="w-full border-collapse whitespace-nowrap text-sm">
@@ -531,9 +533,7 @@ function GoldSheet({ entries, issued, partyType, onRevision }) {
               colSpan={headers.length}
               className="border bg-gray-100 p-2 text-center text-base"
             >
-              {partyType === "Factory"
-                ? issued ? "RECEIVED" : "ISSUED"
-                : issued ? "ISSUED" : "RECEIVED"}
+              {issued ? "ISSUED" : "RECEIVED"}
             </th>
           </tr>
           <tr>
@@ -551,7 +551,7 @@ function GoldSheet({ entries, issued, partyType, onRevision }) {
                 const source = sources[rowIndex];
                 return (
                   <td key={i} className="border px-2 py-1.5 text-right">
-                    {issued && i === 7 && source.group ? (
+                    {issuedLayout && i === 7 && source.group ? (
                       <SalesFineInput
                         value={v}
                         max={source.group.net}
@@ -626,18 +626,22 @@ function exportExcel(statement) {
     statement.account.partyType,
   );
   const factory = statement.account.partyType === "Factory";
-  const issuedRows = [issuedHeaders, ...issued, sheetTotals(issued, true)];
+  const leftHeaders = factory ? receivedHeaders : issuedHeaders;
+  const rightHeaders = factory ? issuedHeaders : receivedHeaders;
+  const leftTotal = factory ? sheetTotals(issued, false) : sheetTotals(issued, true);
+  const rightTotal = factory ? sheetTotals(received, true) : sheetTotals(received, false);
+  const issuedRows = [leftHeaders, ...issued, leftTotal];
   const receivedRows = [
-    receivedHeaders,
+    rightHeaders,
     ...received,
-    sheetTotals(received, false),
+    rightTotal,
   ];
   const sheets = Array.from(
     { length: Math.max(issuedRows.length, receivedRows.length) },
     (_, i) => [
-      ...(issuedRows[i] || Array(issuedHeaders.length).fill("")),
+      ...(issuedRows[i] || Array(leftHeaders.length).fill("")),
       "",
-      ...(receivedRows[i] || Array(receivedHeaders.length).fill("")),
+      ...(receivedRows[i] || Array(rightHeaders.length).fill("")),
     ],
   );
   const rows = [
