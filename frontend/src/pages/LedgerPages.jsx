@@ -449,15 +449,6 @@ function printLedger(type, statement) {
     label,
     dimensions.map((key) => [labels[key], display(key, values[key])]),
   ]);
-  const moneyRows = statement.entries
-    .filter((e) => e.stone || e.cash || e.type === "Opening balance")
-    .map((e) => [
-      dateText(e.date),
-      e.type,
-      e.type === "Opening balance" ? display("gold", e.gold) : "—",
-      display("stone", e.stone),
-      display("cash", e.cash),
-    ]);
   if (
     !exportLedgerPdf({
       type,
@@ -471,7 +462,7 @@ function printLedger(type, statement) {
       issuedTotal: sheetTotals(issued, true),
       receivedTotal: sheetTotals(received, true),
       balances,
-      moneyRows,
+
     })
   ) {
     toast.error("Allow pop-ups to print the ledger PDF");
@@ -904,59 +895,6 @@ export function LedgerStatement({ type }) {
                 </tbody>
               </table>
             </div>
-            {statement.entries.some(
-              (e) => e.stone || e.cash || e.type === "Opening balance",
-            ) && (
-              <div className="overflow-x-auto">
-                <h3 className="mb-2 font-semibold">
-                  Opening entries, stone and cash
-                </h3>
-                <table className="w-full border-collapse text-sm">
-                  <thead>
-                    <tr>
-                      {[
-                        "Date",
-                        "Type",
-                        "Fine gold",
-                        "Stone amount",
-                        "Cash",
-                      ].map((l) => (
-                        <th
-                          key={l}
-                          className="border bg-gray-100 p-2 text-right"
-                        >
-                          {l}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {statement.entries
-                      .filter(
-                        (e) =>
-                          e.stone || e.cash || e.type === "Opening balance",
-                      )
-                      .map((e) => (
-                        <tr key={e._id}>
-                          <td className="border p-2">{dateText(e.date)}</td>
-                          <td className="border p-2">{e.type}</td>
-                          <td className="border p-2 text-right">
-                            {e.type === "Opening balance"
-                              ? display("gold", e.gold)
-                              : "—"}
-                          </td>
-                          <td className="border p-2 text-right">
-                            {display("stone", e.stone)}
-                          </td>
-                          <td className="border p-2 text-right">
-                            {display("cash", e.cash)}
-                          </td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
           </div>
         </section>
       )}
