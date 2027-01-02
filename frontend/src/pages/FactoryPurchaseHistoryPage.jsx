@@ -4,7 +4,7 @@ import toast from "react-hot-toast";
 import { Add, PictureAsPdf, Visibility } from "@mui/icons-material";
 import api from "../utils/api";
 import { exportFactoryVoucherPdf } from "../utils/factoryVoucherPdf";
-import { grossWeightByItemType } from "../utils/voucherItems";
+import { weightBreakdownCards } from "../utils/voucherItems";
 
 const weight = (value) => `${Number(value || 0).toFixed(3)} g`;
 
@@ -124,7 +124,7 @@ const FactoryPurchaseHistoryPage = () => {
           {loading ? <p className="p-8 text-center">Loading purchase vouchers…</p> :
             !data.vouchers.length ? <p className="p-8 text-center text-gray-500">No purchase vouchers found</p> :
             data.vouchers.map((voucher) => {
-              const breakdown = grossWeightByItemType(voucher.items);
+              const breakdown = weightBreakdownCards(voucher.items, voucher.stoneLess !== false);
               const totals = voucher.totals || {};
               return <article key={voucher._id} className="p-4">
                 <div className="flex items-start justify-between gap-3">
@@ -137,10 +137,8 @@ const FactoryPurchaseHistoryPage = () => {
                   {[
                     ["Products", totals.totalProducts ?? 0],
                     ["Gross weight", weight(totals.totalGrossWeight)],
-                    ["Total Gross Weight (Plain Items)", weight(breakdown.plain)],
-                    ["Total Gross Weight (Stone Items)", weight(breakdown.stone)],
+                    ...breakdown.map(([label, value]) => [label, weight(value)]),
                     ["Net weight", weight(totals.totalNetWeight)],
-                    ["Fine weight", weight(totals.totalFineWeight)],
                     ["Stone less", voucher.stoneLess !== false ? "On" : "Off"],
                     ...(voucher.stoneLess !== false ? [["Stone amount", `₹${Number(totals.totalStoneAmount || 0).toFixed(2)}`]] : []),
                   ].map(([label, value]) => <div key={label}><dt className="text-xs text-gray-500">{label}</dt><dd className="font-medium">{value}</dd></div>)}

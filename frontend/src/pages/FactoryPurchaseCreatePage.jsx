@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowBack, DeleteOutline, PersonAddAlt1 } from "@mui/icons-material";
 import toast from "react-hot-toast";
 import api from "../utils/api";
-import { fineWeightFromUnits } from "../utils/fineWeight";
+import { weightBreakdownCards } from "../utils/voucherItems";
 
 const today = () => {
   const date = new Date();
@@ -342,7 +342,6 @@ export default function FactoryPurchaseCreatePage() {
                 "Stone Weight",
                 "Tag Weight",
                 "Net Weight",
-                "Fine Weight",
                 ...(stoneLess ? ["Stone Rate", "Stone Amount"] : []),
                 "",
               ].map((label, i) => (
@@ -385,9 +384,6 @@ export default function FactoryPurchaseCreatePage() {
                     {input(item, "tagWeight", "Tag weight")}
                   </td>
                   <td className="p-2">{weight(net(item))}</td>
-                  <td className="p-2">
-                    {input(item, "fineWeight", "Fine weight")}
-                  </td>
                   {stoneLess && (
                     <>
                       <td className="p-2">
@@ -433,7 +429,8 @@ export default function FactoryPurchaseCreatePage() {
           ["Gross weight", `${weight(totals.gross)} g`],
           ...(stoneLess ? [["Stone weight", `${weight(totals.stone)} g`]] : []),
           ["Net weight", `${weight(totals.net)} g`],
-          ["Fine weight", `${weight(fineWeightFromUnits(totals.fine))} g`],
+          ...weightBreakdownCards(items.map((item) => ({ ...item, netWeight: net(item) })), stoneLess)
+            .map(([label, value]) => [label, `${weight(value)} g`]),
           ...(stoneLess
             ? [["Stone amount", `₹${totals.amount.toFixed(2)}`]]
             : []),

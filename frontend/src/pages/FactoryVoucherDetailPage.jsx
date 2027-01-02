@@ -4,7 +4,7 @@ import toast from 'react-hot-toast';
 import { ArrowBack, PictureAsPdf } from '@mui/icons-material';
 import api from '../utils/api';
 import { exportFactoryVoucherPdf } from '../utils/factoryVoucherPdf';
-import { fineWeightByItemType } from '../utils/voucherItems';
+import { fineWeightByItemType, weightBreakdownCards } from '../utils/voucherItems';
 
 const FactoryVoucherDetailPage = ({ purchase = false }) => {
   const { id } = useParams();
@@ -36,7 +36,7 @@ const FactoryVoucherDetailPage = ({ purchase = false }) => {
         <table className="w-full min-w-[850px]">
           <thead className="bg-matte-black text-xs text-white">
             <tr>
-              {['Sl. No.', 'Product Code', ...(purchase ? ['Category'] : []), 'Gross Weight', ...(voucher.stoneLess === false ? [] : ['Stone Weight']), 'Net Weight', 'Percentage (%)', 'Fine Weight', ...(voucher.stoneLess === false ? [] : ['Stone Amount'])].map((heading) => (
+              {['Sl. No.', 'Product Code', ...(purchase ? ['Category'] : []), 'Gross Weight', ...(voucher.stoneLess === false ? [] : ['Stone Weight']), 'Net Weight', ...(purchase ? [] : ['Percentage (%)', 'Fine Weight']), ...(voucher.stoneLess === false ? [] : ['Stone Amount'])].map((heading) => (
                 <th key={heading} className={`p-3 ${heading === 'Product Code' ? 'text-left' : heading === 'Stone Amount' ? 'text-right' : 'text-center'}`}>{heading}</th>
               ))}
             </tr>
@@ -50,8 +50,8 @@ const FactoryVoucherDetailPage = ({ purchase = false }) => {
                 <td className="p-3 text-center">{Number(item.grossWeight).toFixed(3)} g</td>
                 {voucher.stoneLess !== false && <td className="p-3 text-center">{item.stoneWeight == null ? '—' : `${Number(item.stoneWeight).toFixed(3)} g`}</td>}
                 <td className="p-3 text-center">{Number(item.netWeight ?? item.grossWeight).toFixed(3)} g</td>
-                <td className="p-3 text-center">{item.percentage == null ? '—' : `${Number(item.percentage).toFixed(2)}%`}</td>
-                <td className="p-3 text-center">{item.percentage == null ? '—' : `${Number(item.fineWeight || 0).toFixed(3)} g`}</td>
+                {!purchase && <><td className="p-3 text-center">{item.percentage == null ? '—' : `${Number(item.percentage).toFixed(2)}%`}</td>
+                <td className="p-3 text-center">{item.percentage == null ? '—' : `${Number(item.fineWeight || 0).toFixed(3)} g`}</td></>}
                 {voucher.stoneLess !== false && <td className="p-3 text-right">{item.stoneAmount == null ? '—' : `₹${Number(item.stoneAmount).toFixed(2)}`}</td>}
               </tr>
             ))}
@@ -63,13 +63,16 @@ const FactoryVoucherDetailPage = ({ purchase = false }) => {
       {[
         ['Total Products', voucher.totals?.totalProducts],
         ['Gross weight', `${Number(voucher.totals?.totalGrossWeight || 0).toFixed(3)} g`],
-        ['Total Gross Weight (Plain Items)', `${weightTotals.plainGross.toFixed(3)} g`],
-        ['Total Gross Weight (Stone Items)', `${weightTotals.stoneGross.toFixed(3)} g`],
+        ...(purchase
+          ? weightBreakdownCards(voucher.items, voucher.stoneLess !== false).map(([label, value]) => [label, `${value.toFixed(3)} g`])
+          : [['Total Gross Weight (Plain Items)', `${weightTotals.plainGross.toFixed(3)} g`], ['Total Gross Weight (Stone Items)', `${weightTotals.stoneGross.toFixed(3)} g`]]),
         ...(voucher.stoneLess === false ? [] : [['Stone weight', `${Number(voucher.totals?.totalStoneWeight || 0).toFixed(3)} g`]]),
         ['Net weight', `${Number(voucher.totals?.totalNetWeight || 0).toFixed(3)} g`],
-        ['Fine weight', `${Number(voucher.totals?.totalFineWeight || 0).toFixed(3)} g`],
-        ['Total Fine Weight (Plain Items)', `${fineWeightBreakdown.plain.toFixed(3)} g`],
-        ['Total Fine Weight (Stone Items)', `${fineWeightBreakdown.stone.toFixed(3)} g`],
+        ...(!purchase ? [
+          ['Fine weight', `${Number(voucher.totals?.totalFineWeight || 0).toFixed(3)} g`],
+          ['Total Fine Weight (Plain Items)', `${fineWeightBreakdown.plain.toFixed(3)} g`],
+          ['Total Fine Weight (Stone Items)', `${fineWeightBreakdown.stone.toFixed(3)} g`],
+        ] : []),
         ...(voucher.stoneLess === false ? [] : [['Stone amount', `₹${Number(voucher.totals?.totalStoneAmount || 0).toFixed(2)}`]]),
       ].map(([label, value]) => <div key={label} className="rounded-xl bg-white p-4 shadow-sm"><p className="text-xs text-gray-500">{label}</p><p className="mt-1 font-bold">{value ?? '—'}</p></div>)}
     </section>
