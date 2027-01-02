@@ -5,7 +5,6 @@ import Counter from '../models/FactoryVoucherCounter.js';
 import Product from '../models/Product.js';
 import Transaction from '../models/Transaction.js';
 import { exactFactoryTag, numberedInventoryIds } from '../utils/factoryTag.js';
-import { fineWeightFromUnits, fineWeightUnits } from '../utils/fineWeight.js';
 import { postVoucher } from '../utils/ledgerPosting.js';
 
 const categoryValues = Product.schema.path('category').enumValues;
@@ -21,18 +20,18 @@ function normalizeItems(items, stoneLess, final = false) {
     const gross = Number(item.grossWeight);
     const stone = Number(item.stoneWeight || 0);
     const tagWeight = Number(item.tagWeight || 0);
-    const percentage = item.percentage === '' || item.percentage == null ? null : Number(item.percentage);
+    const fineWeight = Number(item.fineWeight || 0);
     const rate = Number(item.stoneRate ?? 1000);
     if (!tag || tag.length > 100 || !categoryValues.includes(item.category)) throw fail(`Enter a factory tag and valid category for row ${index + 1}`);
     if (![gross, stone, tagWeight, rate].every(Number.isFinite) || gross <= 0 || stone < 0 || tagWeight < 0 || stone + tagWeight > gross || rate < 0)
       throw fail(`Invalid weight or stone rate in row ${index + 1}`);
-    if ((final && percentage == null) || (percentage != null && (!Number.isFinite(percentage) || percentage < 0 || percentage > 100)))
-      throw fail(`Enter a percentage from 0 to 100 in row ${index + 1}`);
     const net = stoneLess ? round(gross - stone - tagWeight) : round(gross);
+    if (!Number.isFinite(fineWeight) || fineWeight < 0 || fineWeight > net)
+      throw fail(`Fine weight must be between zero and net weight in row ${index + 1}`);
     return {
       factoryTagNumber: tag, productCode: tag.toUpperCase(), category: item.category,
       grossWeight: round(gross), stoneWeight: round(stone), tagWeight: round(tagWeight),
-      netWeight: net, percentage, fineWeight: percentage == null ? 0 : fineWeightFromUnits(fineWeightUnits(net, percentage)),
+      netWeight: net, fineWeight: round(fineWeight),
       stoneRate: rate, stoneAmount: stoneLess ? round(stone * rate, 2) : 0,
     };
   }).sort((a, b) => Number(a.stoneWeight > 0) - Number(b.stoneWeight > 0));
@@ -44,7 +43,7 @@ function totalsFor(items, stoneLess) {
     totalGrossWeight: round(items.reduce((s, i) => s + i.grossWeight, 0)),
     totalStoneWeight: stoneLess ? round(items.reduce((s, i) => s + i.stoneWeight, 0)) : 0,
     totalNetWeight: round(items.reduce((s, i) => s + i.netWeight, 0)),
-    totalFineWeight: fineWeightFromUnits(items.reduce((s, i) => s + fineWeightUnits(i.netWeight, i.percentage || 0), 0)),
+    totalFineWeight: round(items.reduce((s, i) => s + i.fineWeight, 0)),
     totalStoneAmount: round(items.reduce((s, i) => s + i.stoneAmount, 0), 2),
   };
 }

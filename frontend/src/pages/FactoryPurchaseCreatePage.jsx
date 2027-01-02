@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowBack, DeleteOutline, PersonAddAlt1 } from "@mui/icons-material";
 import toast from "react-hot-toast";
 import api from "../utils/api";
-import { fineWeightFromUnits, fineWeightUnits } from "../utils/fineWeight";
+import { fineWeightFromUnits } from "../utils/fineWeight";
 
 const today = () => {
   const date = new Date();
@@ -25,7 +25,6 @@ export default function FactoryPurchaseCreatePage() {
   const [date, setDate] = useState(today);
   const [voucherNumber, setVoucherNumber] = useState("");
   const [stoneLess, setStoneLess] = useState(true);
-  const [detailRow, setDetailRow] = useState(null);
   const [code, setCode] = useState("");
   const [items, setItems] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -63,7 +62,7 @@ export default function FactoryPurchaseCreatePage() {
           (voucher.items || []).map((item, index) => ({
             ...item,
             rowId: index + 1,
-            percentage: item.percentage ?? "",
+            fineWeight: item.fineWeight ?? "",
           })),
         );
       })
@@ -89,13 +88,12 @@ export default function FactoryPurchaseCreatePage() {
         rowId,
         factoryTagNumber: tag,
         category: "",
-        grossWeight: "", stoneWeight: "", tagWeight: "", percentage: "",
+        grossWeight: "", stoneWeight: "", tagWeight: "", fineWeight: "",
         stoneRate: 1000,
       },
       ...current,
     ]);
     setCode("");
-    setDetailRow(rowId);
     toast.success(`${tag} added to purchase voucher`);
   };
   const change = (rowId, field, value) =>
@@ -114,7 +112,7 @@ export default function FactoryPurchaseCreatePage() {
       net: sum.net + net(item),
       fine:
         sum.fine +
-        fineWeightUnits(Number(net(item).toFixed(3)), number(item.percentage)),
+        Math.round(number(item.fineWeight) * 10000000),
       amount:
         sum.amount +
         (stoneLess ? number(item.stoneWeight) * number(item.stoneRate) : 0),
@@ -155,13 +153,11 @@ export default function FactoryPurchaseCreatePage() {
           number(item.stoneRate) < 0 ||
           number(item.stoneWeight) + number(item.tagWeight) >
             number(item.grossWeight) ||
-          (final && (item.percentage === "" || item.percentage == null)) ||
-          (item.percentage !== "" &&
-            (number(item.percentage) < 0 || number(item.percentage) > 100)),
+          number(item.fineWeight) < 0 || number(item.fineWeight) > net(item),
       )
     ) {
       toast.error(
-        "Complete each product category, weight and percentage before finalizing",
+        "Enter a category and valid weights for each product",
       );
       return false;
     }
@@ -362,7 +358,7 @@ export default function FactoryPurchaseCreatePage() {
                 <tr key={item.rowId}>
                   <td className="p-3">{index + 1}</td>
                   <td className="p-2">
-                    <button type="button" className="text-amber-700 underline" onClick={() => setDetailRow(item.rowId)}>{item.factoryTagNumber}</button>
+                    {item.factoryTagNumber}
                   </td>
                   <td className="p-2">
                     <select
@@ -380,19 +376,17 @@ export default function FactoryPurchaseCreatePage() {
                     </select>
                   </td>
                   <td className="p-2">
-                    {weight(item.grossWeight)}
+                    {input(item, "grossWeight", "Gross weight")}
                   </td>
                   <td className="p-2">
-                    {weight(item.stoneWeight)}
+                    {input(item, "stoneWeight", "Stone weight")}
                   </td>
                   <td className="p-2">
-                    {weight(item.tagWeight)}
+                    {input(item, "tagWeight", "Tag weight")}
                   </td>
                   <td className="p-2">{weight(net(item))}</td>
                   <td className="p-2">
-                    {item.percentage === ""
-                      ? "—"
-                      : weight((net(item) * number(item.percentage)) / 100)}
+                    {input(item, "fineWeight", "Fine weight")}
                   </td>
                   {stoneLess && (
                     <>
@@ -478,23 +472,6 @@ export default function FactoryPurchaseCreatePage() {
           Finalize voucher
         </button>
       </div>
-      {detailRow !== null && items.some((item) => item.rowId === detailRow) && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
-          <section role="dialog" aria-modal="true" className="w-full max-w-md space-y-4 rounded-xl bg-white p-6">
-            <h2 className="text-xl font-bold">Product details · {items.find((item) => item.rowId === detailRow)?.factoryTagNumber}</h2>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {[["grossWeight", "Gross weight (g)"], ["stoneWeight", "Stone weight (g)"], ["tagWeight", "Tag weight (g)"], ["percentage", "Percentage (%)"]].map(([key, label]) => (
-                <label key={key}>{label}
-                  <input type="number" min="0" max={key === "percentage" ? 100 : undefined} step={key === "percentage" ? "0.01" : "0.001"} value={items.find((item) => item.rowId === detailRow)?.[key] ?? ""} onChange={(e) => change(detailRow, key, e.target.value)} className="mt-1 w-full rounded-lg border p-2.5" />
-                </label>
-              ))}
-            </div>
-            <div className="flex justify-end">
-              <button type="button" onClick={() => setDetailRow(null)} className="rounded-lg bg-matte-black px-4 py-2 text-white">Done</button>
-            </div>
-          </section>
-        </div>
-      )}
       {confirm && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
           <section

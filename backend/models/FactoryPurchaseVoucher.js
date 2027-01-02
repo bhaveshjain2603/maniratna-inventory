@@ -9,7 +9,6 @@ const itemSchema = new mongoose.Schema({
   stoneWeight: { type: Number, default: 0 },
   tagWeight: { type: Number, default: 0 },
   netWeight: { type: Number, required: true },
-  percentage: { type: Number, default: null },
   fineWeight: { type: Number, default: 0 },
   stoneRate: { type: Number, default: 1000 },
   stoneAmount: { type: Number, default: 0 },
