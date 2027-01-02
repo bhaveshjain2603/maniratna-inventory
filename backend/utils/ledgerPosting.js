@@ -33,12 +33,11 @@ export async function postEntry(data, session) {
 }
 export async function postVoucher(kind, voucher, user, session) {
   if (!['Purchase', 'Return'].includes(kind)) throw new Error('Unsupported factory voucher type');
-  const purchase = kind === 'Purchase';
   const totals = voucher.totals || {};
   const goldSign = kind === 'Return' ? 1 : -1;
   const moneySign = kind === 'Return' ? 1 : -1;
   const party = voucher.factory;
-  let name = customer ? voucher.customerSnapshot?.name : voucher.factorySnapshot?.name;
+  let name = voucher.factorySnapshot?.name;
   if (!name && party) {
     const record = await Factory.findById(party).session(session).lean();
     name = record?.name;
