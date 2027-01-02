@@ -43,10 +43,8 @@ export const weightBreakdownByItemType = (items = [], stoneLess = true) => {
 
 export const weightBreakdownCards = (items, stoneLess = true) => {
   const breakdown = weightBreakdownByItemType(items, stoneLess);
-  return [["plain", "Plain Items"], ["stone", "Stone Items"]].flatMap(([key, label]) =>
-    [["Gross", "gross"], ...(stoneLess ? [["Stone", "stone"], ["Tag", "tag"]] : []), ["Net", "net"]]
-      .map(([name, field]) => [`Total ${name} Weight (${label})`, breakdown[key][field]]),
-  );
+  return [["plain", "Plain Items"], ["stone", "Stone Items"]]
+    .map(([key, label]) => [`Total Gross Weight (${label})`, breakdown[key].gross]);
 };
 export const fineWeightByItemType = (items = []) => {
   const units = items.reduce((sum, item) => {
