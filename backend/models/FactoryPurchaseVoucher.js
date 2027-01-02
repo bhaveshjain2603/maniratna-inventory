@@ -21,8 +21,6 @@ const schema = new mongoose.Schema({
   factory: { type: mongoose.Schema.Types.ObjectId, ref: 'Factory', required: true },
   factorySnapshot: { name: String, phone: String, address: String },
   stoneLess: { type: Boolean, default: true },
-  settlementType: { type: String, enum: ['Outright', 'Manufacturing'], default: 'Outright' },
-  purchaseValue: { type: Number, min: 0, default: 0 },
   items: [itemSchema],
   totals: mongoose.Schema.Types.Mixed,
   status: { type: String, enum: ['Draft', 'Finalized'], default: 'Draft' },

@@ -23,7 +23,6 @@ const entrySchema = new mongoose.Schema({
   fineWeightOverride: Boolean,
   salesGroups: { type: [mongoose.Schema.Types.Mixed], default: undefined },
   weights: { type: mongoose.Schema.Types.Mixed },
-  settlementType: String,
   reversalOf: { type: mongoose.Schema.Types.ObjectId, ref: 'LedgerEntry' },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
 }, { timestamps: true });

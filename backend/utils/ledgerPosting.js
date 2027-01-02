@@ -1,7 +1,5 @@
 import { LedgerAccount, LedgerEntry, LedgerPeriod } from '../models/Ledger.js';
-import Customer from '../models/Customer.js';
 import Factory from '../models/Factory.js';
-import { salesLedgerGroups } from './salesLedgerGroups.js';
 
 export function financialYear(date) {
   // Voucher dates are interpreted in India Standard Time.
@@ -34,43 +32,28 @@ export async function postEntry(data, session) {
   return result;
 }
 export async function postVoucher(kind, voucher, user, session) {
-  const customer = kind === 'Sales';
+  if (!['Purchase', 'Return'].includes(kind)) throw new Error('Unsupported factory voucher type');
   const purchase = kind === 'Purchase';
   const totals = voucher.totals || {};
-  const settlementType = purchase ? (voucher.settlementType || 'Outright') : undefined;
-  const goldSign = customer || kind === 'Return' ? 1 : settlementType === 'Manufacturing' ? -1 : 0;
-  const moneySign = customer || kind === 'Return' ? 1 : -1;
-  const party = customer ? voucher.customer : voucher.factory;
+  const goldSign = kind === 'Return' ? 1 : -1;
+  const moneySign = kind === 'Return' ? 1 : -1;
+  const party = voucher.factory;
   let name = customer ? voucher.customerSnapshot?.name : voucher.factorySnapshot?.name;
   if (!name && party) {
-    const record = await (customer ? Customer : Factory).findById(party).session(session).lean();
+    const record = await Factory.findById(party).session(session).lean();
     name = record?.name;
   }
   if (!party || !name) throw new Error('Voucher has no valid ledger party');
   return postEntry({
-    partyType: customer ? 'Customer' : 'Factory',
-    party: customer ? voucher.customer : voucher.factory,
+    partyType: 'Factory',
+    party: voucher.factory,
     name,
     date: voucher.voucherDate, type: kind + ' voucher',
     sourceKey: `${kind}:${voucher._id}`, sourceId: voucher._id, sourceType: kind,
     gold: goldSign * units(totals.totalFineWeight || 0, 1000),
     stone: moneySign * units(totals.totalStoneAmount || 0, 100),
-    cash: purchase && settlementType === 'Outright' ? -units(voucher.purchaseValue || 0, 100) : 0,
+    cash: 0,
     weights: { gross: totals.totalGrossWeight, stone: totals.totalStoneWeight, net: totals.totalNetWeight, fine: totals.totalFineWeight },
-    ...(customer ? { salesGroups: salesLedgerGroups(voucher) } : {}),
-    settlementType, createdBy: user,
-  }, session);
-}
-export async function reverseSale(voucher, reason, user, session) {
-  const original = await LedgerEntry.findOne({ sourceKey: `Sales:${voucher._id}` }).session(session);
-  // Historical vouchers may predate the ledger. Only reverse an actual posting.
-  if (!original) return;
-  const account = await LedgerAccount.findById(original.account).session(session);
-  await postEntry({
-    partyType: account.partyType, party: account.party, name: account.name,
-    date: new Date(), type: 'Sales cancellation',
-    sourceKey: `SalesReversal:${voucher._id}`, sourceId: voucher._id, sourceType: 'SalesReversal',
-    gold: -original.gold, stone: -original.stone, cash: -original.cash,
-    reversalOf: original._id, createdBy: user,
+    createdBy: user,
   }, session);
 }

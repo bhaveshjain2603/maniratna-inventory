@@ -7,7 +7,6 @@ import VoucherCounter from "../models/VoucherCounter.js";
 import VoucherNumberReservation from "../models/VoucherNumberReservation.js";
 import { checkDraftProducts } from "../utils/voucherDraftProducts.js";
 import { fillVoucherFactoryTags } from '../utils/voucherFactoryTags.js';
-import { postVoucher, reverseSale } from '../utils/ledgerPosting.js';
 import { exactFactoryTag, numberedInventoryIds } from '../utils/factoryTag.js';
 import {
   fineWeightFromUnits,
@@ -575,7 +574,6 @@ export const finalizeVoucher = async (req, res) => {
           { session },
         );
       }
-      await postVoucher("Sales", createdVoucher, userId(req), session);
       for (const item of savedItems) {
         const inventoryProduct = byId.get(String(item.product));
         const claimed = await Product.updateOne(
@@ -760,7 +758,6 @@ export const cancelVoucher = async (req, res) => {
       voucher.cancelledAt = new Date();
       voucher.cancellationReason = reason;
       updated = await voucher.save({ session });
-      await reverseSale(voucher, reason, userId(req), session);
     }, { maxCommitTimeMS: 10000 });
     const [voucher] = await hydrateVoucherStoneWeights([updated]);
     res.json({

@@ -3,11 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { LedgerAccount, LedgerEntry, LedgerPeriod } from '../models/Ledger.js';
 import Customer from '../models/Customer.js';
 import Factory from '../models/Factory.js';
-import Voucher from '../models/Voucher.js';
 import FactoryVoucher from '../models/FactoryVoucher.js';
 import Purchase from '../models/FactoryPurchaseVoucher.js';
-import { financialYear, units, postEntry, postVoucher, assertOpen } from '../utils/ledgerPosting.js';
-import { salesLedgerGroups } from '../utils/salesLedgerGroups.js';
+import { financialYear, units, postEntry, postVoucher } from '../utils/ledgerPosting.js';
 import { fineWeightUnits, fineWeightFromUnits } from '../utils/fineWeight.js';
 
 const bad = (message) => Object.assign(new Error(message), { status: 400 });
@@ -71,15 +69,6 @@ export const statement = async (req, res) => {
     if (end <= start) throw bad('Invalid date range');
     const entries = account ? await LedgerEntry.find({ account: account._id, date: { $lt: end } })
       .select('-reference -remarks').sort({ date: 1, _id: 1 }).lean() : [];
-    const legacySales = entries.filter((e) => e.sourceType === 'Sales' && !e.salesGroups?.length);
-    if (legacySales.length) {
-      const vouchers = await Voucher.find({ _id: { $in: legacySales.map((e) => e.sourceId) } }).lean();
-      const byId = new Map(vouchers.map((v) => [String(v._id), v]));
-      for (const entry of legacySales) {
-        const voucher = byId.get(String(entry.sourceId));
-        if (voucher) entry.salesGroups = salesLedgerGroups(voucher);
-      }
-    }
     // Stone weights follow the same posting direction as fine gold, in milligrams.
     const entryById = new Map(entries.map((entry) => [String(entry._id), entry]));
     const stoneWeightUnits = (entry) => {
@@ -202,35 +191,6 @@ export const reverseEntry = async (req, res) => {
   } catch (error) { respond(res, error); }
 };
 
-export const updateSalesFine = async (req, res) => {
-  try {
-    const index = Number(req.params.index);
-    const fine = Number(req.body.fine);
-    if (!validId(req.params.id) || !Number.isInteger(index) || index < 0 ||
-      req.body.fine === '' || req.body.fine == null || !Number.isFinite(fine) || fine < 0 ||
-      Math.abs(fine * 1000000 - Math.round(fine * 1000000)) > 0.00001)
-      throw bad('Enter a valid fine weight with up to 6 decimal places');
-    await inTransaction(async (session) => {
-      const entry = await LedgerEntry.findOne({ _id: req.params.id, sourceType: 'Sales' }).session(session);
-      if (!entry) throw bad('Sales ledger entry not found');
-      await assertOpen(entry.date, session);
-      const voucher = await Voucher.findById(entry.sourceId).session(session).lean();
-      if (!voucher || voucher.status !== 'Finalized') throw bad('Only finalized sales entries can be edited');
-      const groups = entry.salesGroups?.length ? entry.salesGroups.map((g) => ({ ...g })) : salesLedgerGroups(voucher);
-      if (!groups[index] || fine > groups[index].net) throw bad('Fine weight must be between zero and net weight');
-      groups[index].fine = fine;
-      groups[index].fineWeightOverride = true;
-      entry.salesGroups = groups;
-      entry.gold = Math.round(groups.reduce((sum, g) => sum + Math.round(g.fine * 1000000), 0)) / 1000;
-      entry.weights = { ...entry.weights, fine: entry.gold / 1000 };
-      entry.fineWeightOverride = true;
-      entry.markModified('salesGroups');
-      await entry.save({ session });
-    });
-    res.json({ message: 'Ledger fine weight updated' });
-  } catch (error) { respond(res, error); }
-};
-
 export const periods = async (_req, res) => {
   try { res.json({ periods: await LedgerPeriod.find().sort({ year: -1 }).lean() }); }
   catch (error) { respond(res, error); }
@@ -251,7 +211,7 @@ export const importVouchers = async (req, res) => {
     const start = dateValue(req.body.from);
     const end = dateValue(req.body.to);
     if (end < start) throw bad('Invalid date range');
-    const kinds = [['Sales', Voucher, 'customer'], ['Return', FactoryVoucher, 'factory'], ['Purchase', Purchase, 'factory']];
+    const kinds = [['Return', FactoryVoucher, 'factory'], ['Purchase', Purchase, 'factory']];
     let count = 0;
     let missingParty = 0;
     for (const [kind, model, partyField] of kinds) {
@@ -260,11 +220,6 @@ export const importVouchers = async (req, res) => {
         if (!voucher[partyField]) { missingParty++; continue; }
         const exists = await LedgerEntry.exists({ sourceKey: `${kind}:${voucher._id}` });
         if (exists) continue;
-        if (kind === 'Purchase' && !voucher.settlementType) {
-          if (!['Outright', 'Manufacturing'].includes(req.body.legacyPurchaseType))
-            throw bad('Select a settlement type for historical purchases');
-          voucher.settlementType = req.body.legacyPurchaseType;
-        }
         await inTransaction((session) => postVoucher(kind, voucher, user(req), session));
         count++;
       }

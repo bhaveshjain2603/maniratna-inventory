@@ -97,7 +97,6 @@ export function LedgerDashboard() {
   const [action, setAction] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
-  const [legacyType, setLegacyType] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     api
@@ -122,7 +121,6 @@ export function LedgerDashboard() {
         const { data } = await api.post("/ledger/import", {
           from,
           to,
-          legacyPurchaseType: legacyType,
         });
         toast.success(data.imported + " vouchers posted");
         if (data.missingParty)
@@ -229,7 +227,7 @@ export function LedgerDashboard() {
         </h2>
         <p className="my-2 text-sm text-gray-600">
           Import finalized vouchers once for a date range. Check opening
-          balances and settlement types before importing.
+          balances before importing.
         </p>
         <div className="flex flex-wrap items-end gap-3">
           <label>
@@ -290,21 +288,10 @@ export function LedgerDashboard() {
                     onChange={(e) => setTo(e.target.value)}
                   />
                 </label>
-                <label className="block">
-                  Settlement for older purchases without a type
-                  <select
-                    className={field}
-                    value={legacyType}
-                    onChange={(e) => setLegacyType(e.target.value)}
-                  >
-                    <option value="">Select if applicable</option>
-                    <option>Outright</option>
-                    <option>Manufacturing</option>
-                  </select>
-                </label>
+
                 <p className="text-sm text-gray-600">
-                  Already posted vouchers are skipped. Older outright purchase
-                  values may be incomplete.
+                  Already posted vouchers are skipped.
+
                 </p>
               </>
             ) : (
@@ -557,28 +544,9 @@ function GoldSheet({ entries, issued, partyType, onRevision }) {
           {rows.map((row, rowIndex) => (
             <tr key={row[0]}>
               {row.map((v, i) => {
-                const source = sources[rowIndex];
                 return (
                   <td key={i} className="border px-2 py-1.5 text-right">
-                    {issuedLayout && i === 7 && source.group ? (
-                      <SalesFineInput
-                        value={v}
-                        max={source.group.net}
-                        onSave={async (fine) => {
-                          await api.patch(
-                            "/ledger/entries/" +
-                              source.entry._id +
-                              "/sales-groups/" +
-                              source.index,
-                            { fine },
-                          );
-                          toast.success("Ledger fine weight updated");
-                          onRevision();
-                        }}
-                      />
-                    ) : (
-                      v
-                    )}
+                    {v}
                   </td>
                 );
               })}

@@ -25,8 +25,7 @@ export default function FactoryPurchaseCreatePage() {
   const [date, setDate] = useState(today);
   const [voucherNumber, setVoucherNumber] = useState("");
   const [stoneLess, setStoneLess] = useState(true);
-  const [settlementType, setSettlementType] = useState("Outright");
-  const [purchaseValue, setPurchaseValue] = useState("");
+  const [incoming, setIncoming] = useState({ grossWeight: "", stoneWeight: "", tagWeight: "", percentage: "" });
   const [code, setCode] = useState("");
   const [items, setItems] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -60,8 +59,6 @@ export default function FactoryPurchaseCreatePage() {
         setFactoryId(String(voucher.factory));
         setDate(new Date(voucher.voucherDate).toISOString().slice(0, 10));
         setStoneLess(voucher.stoneLess !== false);
-        setSettlementType(voucher.settlementType || "Outright");
-        setPurchaseValue(voucher.purchaseValue || "");
         setItems(
           (voucher.items || []).map((item, index) => ({
             ...item,
@@ -91,15 +88,13 @@ export default function FactoryPurchaseCreatePage() {
         rowId: Math.max(0, ...current.map((item) => item.rowId)) + 1,
         factoryTagNumber: tag,
         category: "",
-        grossWeight: "",
-        stoneWeight: "",
-        tagWeight: "",
-        percentage: "",
+        ...incoming,
         stoneRate: 1000,
       },
       ...current,
     ]);
     setCode("");
+    setIncoming({ grossWeight: "", stoneWeight: "", tagWeight: "", percentage: "" });
     toast.success(`${tag} added to purchase voucher`);
   };
   const change = (rowId, field, value) =>
@@ -178,7 +173,7 @@ export default function FactoryPurchaseCreatePage() {
     }
     setBusy(true);
     try {
-      const payload = { factoryId, voucherDate: date, stoneLess, items, settlementType, purchaseValue: settlementType === "Outright" ? Number(purchaseValue || 0) : 0 };
+      const payload = { factoryId, voucherDate: date, stoneLess, items };
       const { data } = savedDraftId
         ? await api.put(`/factory-purchases/${savedDraftId}/draft`, payload)
         : await api.post("/factory-purchases/drafts", payload);
@@ -278,19 +273,6 @@ export default function FactoryPurchaseCreatePage() {
             {showFactory ? "Close factory form" : "Add factory"}
           </button>
         </div>
-        <div className="grid gap-4 md:grid-cols-2">
-          <label>
-            Settlement type
-            <select value={settlementType} onChange={(e) => setSettlementType(e.target.value)} className="mt-1 w-full rounded-lg border p-2.5">
-              <option value="Outright">Outright purchase</option>
-              <option value="Manufacturing">Manufacturing / gold settlement</option>
-            </select>
-          </label>
-          {settlementType === "Outright" && <label>
-            Purchase value excluding stone charges (₹)
-            <input type="number" min="0" step="0.01" value={purchaseValue} onChange={(e) => setPurchaseValue(e.target.value)} className="mt-1 w-full rounded-lg border p-2.5" />
-          </label>}
-        </div>
         {showFactory && (
           <form
             onSubmit={saveFactory}
@@ -335,7 +317,12 @@ export default function FactoryPurchaseCreatePage() {
       </section>
       <section className="rounded-xl bg-white p-5 shadow-sm">
         <h2 className="mb-3 text-lg font-semibold">Add incoming products</h2>
-        <form onSubmit={addItem} className="flex gap-2">
+        <form onSubmit={addItem} className="grid gap-3 sm:grid-cols-2">
+          {[["grossWeight", "Gross weight (g)"], ["stoneWeight", "Stone weight (g)"], ["tagWeight", "Tag weight (g)"], ["percentage", "Percentage (%)"]].map(([key, label]) => (
+            <label key={key}>{label}
+              <input type="number" min="0" max={key === "percentage" ? 100 : undefined} step={key === "percentage" ? "0.01" : "0.001"} required={key === "grossWeight" || key === "percentage"} value={incoming[key]} onChange={(e) => setIncoming({ ...incoming, [key]: e.target.value })} className="mt-1 w-full rounded-lg border p-2.5" />
+            </label>
+          ))}
           <input
             value={code}
             onChange={(e) => setCode(e.target.value)}
@@ -363,7 +350,6 @@ export default function FactoryPurchaseCreatePage() {
                 "Stone Weight",
                 "Tag Weight",
                 "Net Weight",
-                "Percentage (%)",
                 "Fine Weight",
                 ...(stoneLess ? ["Stone Rate", "Stone Amount"] : []),
                 "",
@@ -380,14 +366,7 @@ export default function FactoryPurchaseCreatePage() {
                 <tr key={item.rowId}>
                   <td className="p-3">{index + 1}</td>
                   <td className="p-2">
-                    <input
-                      aria-label="Factory tag number"
-                      value={item.factoryTagNumber}
-                      onChange={(e) =>
-                        change(item.rowId, "factoryTagNumber", e.target.value)
-                      }
-                      className="w-28 rounded border p-2"
-                    />
+                    {item.factoryTagNumber}
                   </td>
                   <td className="p-2">
                     <select
@@ -405,18 +384,15 @@ export default function FactoryPurchaseCreatePage() {
                     </select>
                   </td>
                   <td className="p-2">
-                    {input(item, "grossWeight", "Gross weight")}
+                    {weight(item.grossWeight)}
                   </td>
                   <td className="p-2">
-                    {input(item, "stoneWeight", "Stone weight")}
+                    {weight(item.stoneWeight)}
                   </td>
                   <td className="p-2">
-                    {input(item, "tagWeight", "Tag weight")}
+                    {weight(item.tagWeight)}
                   </td>
                   <td className="p-2">{weight(net(item))}</td>
-                  <td className="p-2">
-                    {input(item, "percentage", "Percentage", "0.01")}
-                  </td>
                   <td className="p-2">
                     {item.percentage === ""
                       ? "—"
