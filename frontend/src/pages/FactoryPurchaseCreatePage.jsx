@@ -25,7 +25,7 @@ export default function FactoryPurchaseCreatePage() {
   const [date, setDate] = useState(today);
   const [voucherNumber, setVoucherNumber] = useState("");
   const [stoneLess, setStoneLess] = useState(true);
-  const [incoming, setIncoming] = useState({ grossWeight: "", stoneWeight: "", tagWeight: "", percentage: "" });
+  const [detailRow, setDetailRow] = useState(null);
   const [code, setCode] = useState("");
   const [items, setItems] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -83,18 +83,19 @@ export default function FactoryPurchaseCreatePage() {
     event.preventDefault();
     const tag = code.trim();
     if (!tag) return;
+    const rowId = Math.max(0, ...items.map((item) => item.rowId)) + 1;
     setItems((current) => [
       {
-        rowId: Math.max(0, ...current.map((item) => item.rowId)) + 1,
+        rowId,
         factoryTagNumber: tag,
         category: "",
-        ...incoming,
+        grossWeight: "", stoneWeight: "", tagWeight: "", percentage: "",
         stoneRate: 1000,
       },
       ...current,
     ]);
     setCode("");
-    setIncoming({ grossWeight: "", stoneWeight: "", tagWeight: "", percentage: "" });
+    setDetailRow(rowId);
     toast.success(`${tag} added to purchase voucher`);
   };
   const change = (rowId, field, value) =>
@@ -317,24 +318,19 @@ export default function FactoryPurchaseCreatePage() {
       </section>
       <section className="rounded-xl bg-white p-5 shadow-sm">
         <h2 className="mb-3 text-lg font-semibold">Add incoming products</h2>
-        <form onSubmit={addItem} className="grid gap-3 sm:grid-cols-2">
-          {[["grossWeight", "Gross weight (g)"], ["stoneWeight", "Stone weight (g)"], ["tagWeight", "Tag weight (g)"], ["percentage", "Percentage (%)"]].map(([key, label]) => (
-            <label key={key}>{label}
-              <input type="number" min="0" max={key === "percentage" ? 100 : undefined} step={key === "percentage" ? "0.01" : "0.001"} required={key === "grossWeight" || key === "percentage"} value={incoming[key]} onChange={(e) => setIncoming({ ...incoming, [key]: e.target.value })} className="mt-1 w-full rounded-lg border p-2.5" />
-            </label>
-          ))}
+        <form onSubmit={addItem} className="flex gap-2">
           <input
             value={code}
             onChange={(e) => setCode(e.target.value)}
             placeholder="Scan or enter factory tag number"
             className="min-w-0 flex-1 rounded-lg border p-2.5"
           />
-          <button className="rounded-lg bg-matte-black px-5 py-2 text-white">
+          <button className="shrink-0 rounded-lg bg-matte-black px-3 py-2 text-white">
             Add
           </button>
         </form>
         <p className="mt-2 text-xs text-gray-500">
-          Select a category and enter weights for each physical product.
+          Select a category in the table. Select a product code to edit its details.
           Repeated tags receive unique inventory IDs when finalized.
         </p>
       </section>
@@ -366,7 +362,7 @@ export default function FactoryPurchaseCreatePage() {
                 <tr key={item.rowId}>
                   <td className="p-3">{index + 1}</td>
                   <td className="p-2">
-                    {item.factoryTagNumber}
+                    <button type="button" className="text-amber-700 underline" onClick={() => setDetailRow(item.rowId)}>{item.factoryTagNumber}</button>
                   </td>
                   <td className="p-2">
                     <select
@@ -482,6 +478,23 @@ export default function FactoryPurchaseCreatePage() {
           Finalize voucher
         </button>
       </div>
+      {detailRow !== null && items.some((item) => item.rowId === detailRow) && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+          <section role="dialog" aria-modal="true" className="w-full max-w-md space-y-4 rounded-xl bg-white p-6">
+            <h2 className="text-xl font-bold">Product details · {items.find((item) => item.rowId === detailRow)?.factoryTagNumber}</h2>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {[["grossWeight", "Gross weight (g)"], ["stoneWeight", "Stone weight (g)"], ["tagWeight", "Tag weight (g)"], ["percentage", "Percentage (%)"]].map(([key, label]) => (
+                <label key={key}>{label}
+                  <input type="number" min="0" max={key === "percentage" ? 100 : undefined} step={key === "percentage" ? "0.01" : "0.001"} value={items.find((item) => item.rowId === detailRow)?.[key] ?? ""} onChange={(e) => change(detailRow, key, e.target.value)} className="mt-1 w-full rounded-lg border p-2.5" />
+                </label>
+              ))}
+            </div>
+            <div className="flex justify-end">
+              <button type="button" onClick={() => setDetailRow(null)} className="rounded-lg bg-matte-black px-4 py-2 text-white">Done</button>
+            </div>
+          </section>
+        </div>
+      )}
       {confirm && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
           <section
